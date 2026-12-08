@@ -2360,6 +2360,12 @@
             };
         }
 
+        function calculateAllPreps(drug, weightKg, ageMonths, isG6PD, hasRenal, overrideDoseOptionId) {
+            return drug.concentrations.map(c =>
+                calculateDose(drug, weightKg, ageMonths, isG6PD, hasRenal, c.id, overrideDoseOptionId)
+            );
+        }
+
         // Wide plausibility bounds to catch accidental 10x decimal typos (advisory only, never blocks).
         function checkWeightForAgeSanity(weightKg, ageMonths) {
             if (!weightKg || weightKg <= 0 || ageMonths === null || ageMonths === undefined || isNaN(ageMonths)) return false;
@@ -3199,6 +3205,9 @@
                                             const overrideConcId = selectedConcs[drug.id];
                                             const overrideDoseOptionId = selectedDoseOptions[drug.id];
                                             const result = calculateDose(drug, weightKg, ageMonths, isG6PD, hasRenal, overrideConcId, overrideDoseOptionId);
+                                            const prepResults = drug.concentrations.length > 1
+                                                ? calculateAllPreps(drug, weightKg, ageMonths, isG6PD, hasRenal, overrideDoseOptionId)
+                                                : [result];
                                             const isPinned = pinnedDrugIds.includes(drug.id);
                                             const isInOrder = orderBasket.some(item => item.drugId === drug.id);
 
@@ -3207,6 +3216,7 @@
                                                     key={drug.id}
                                                     index={idx}
                                                     result={result}
+                                                    prepResults={prepResults}
                                                     isPinned={isPinned}
                                                     isInOrder={isInOrder}
                                                     isCompact={isCompactView}
@@ -3400,13 +3410,13 @@
             );
         }
 
-        function DrugResultCard({ result, index = 0, isPinned, isInOrder = false, isCompact = false, onTogglePin, onConcChange, onDoseOptionChange, onToggleOrder, onOpenDetail, onCopyToast }) {
+        function DrugResultCard({ result, prepResults = null, index = 0, isPinned, isInOrder = false, isCompact = false, onTogglePin, onConcChange, onDoseOptionChange, onToggleOrder, onOpenDetail, onCopyToast }) {
             const { drug, calculatedMg, calculatedMgMax, calculatedMl, calculatedMlMax, selectedConc,
                     selectedDoseOption, effectiveMaxSingleDoseMg, effectiveFrequencyText,
                     isMaxCapReached, hasRedFlag, hasAmberWarning, alertMessages, bandDesc, noDose } = result;
 
-            const [infoOpen, setInfoOpen] = React.useState(false);
-            const [justCopied, setJustCopied] = React.useState(false);
+            const [infoConc, setInfoConc] = React.useState(null);
+            const [copiedConcId, setCopiedConcId] = React.useState(null);
             const copyTimeoutRef = React.useRef(null);
             React.useEffect(() => () => window.clearTimeout(copyTimeoutRef.current), []);
 
@@ -3437,15 +3447,17 @@
                 doseLabelColorClass = 'text-amber-600';
             }
 
-            // Copy the calculated dose as a clinical-note-ready line, e.g.
-            // "Amoxicillin 125 mg / 5 mL, 7.5 mL PO"
-            const handleCopyToEMR = (e) => {
+            // Copy the calculated dose for a specific preparation as a clinical-note-ready line, e.g.
+            // "Amoxicillin 125 mg / 5 mL, 7.5 mL PO — TID"
+            const copyPrepLine = (e, targetResult) => {
                 e.stopPropagation();
-                if (noDose) return;
+                if (!targetResult || targetResult.noDose) return;
 
-                const prepLabel = selectedConc.label.split(' (')[0];
-                const doseText = formatRange(calculatedMl, calculatedMlMax);
-                const clinicalText = `${drug.genericNameEn} ${prepLabel}, ${doseText} ${getUnitLabel(selectedConc)} PO`;
+                const conc = targetResult.selectedConc;
+                const prepLabel = conc.label.split(' (')[0];
+                const doseText = formatRange(targetResult.calculatedMl, targetResult.calculatedMlMax);
+                const freqShort = (targetResult.effectiveFrequencyText || '').split(' (')[0];
+                const clinicalText = `${drug.genericNameEn} ${prepLabel}, ${doseText} ${getUnitLabel(conc)} PO${freqShort ? ` — ${freqShort}` : ''}`;
 
                 if (navigator.clipboard && navigator.clipboard.writeText) {
                     navigator.clipboard.writeText(clinicalText).catch(() => {});
@@ -3454,12 +3466,15 @@
                     navigator.vibrate(15);
                 }
 
-                setJustCopied(true);
+                setCopiedConcId(conc.id);
                 window.clearTimeout(copyTimeoutRef.current);
-                copyTimeoutRef.current = window.setTimeout(() => setJustCopied(false), 2000);
+                copyTimeoutRef.current = window.setTimeout(() => setCopiedConcId(null), 2000);
 
                 if (onCopyToast) onCopyToast('Prescription copied to clipboard');
             };
+
+            const handleCopyToEMR = (e) => copyPrepLine(e, result);
+            const justCopied = copiedConcId === selectedConc.id;
 
             const handleOpenDetailIcon = (e) => {
                 e.stopPropagation();
@@ -3582,91 +3597,183 @@
                                         <p className="text-sm font-bold text-amber-700">
                                             — ไม่สามารถคำนวณขนาดยาอัตโนมัติได้ —
                                         </p>
-                                    ) : (
-                                        <div className="flex items-baseline gap-2 flex-wrap">
-                                            <DoseValue
-                                                value={formatRange(calculatedMl, calculatedMlMax)}
-                                                className={`animate-dose-emphasis inline-block origin-left text-3xl font-black tracking-tight ${volumeColorClass}`}
-                                            />
-                                            <span className={`text-base font-bold ${volumeColorClass}`}>
-                                                {getUnitLabel(selectedConc)}
-                                            </span>
+                                    ) : drug.concentrations.length > 1 && prepResults ? (
+                                        <>
+                                            {/* Multi-prep Shared Dose Header */}
                                             {calculatedMg > 0 && (
-                                                <span className="text-xs font-semibold text-slate-500">
-                                                    (<DoseValue
+                                                <div className="flex items-baseline gap-1.5 flex-wrap">
+                                                    <DoseValue
                                                         value={formatRange(calculatedMg, calculatedMgMax)}
-                                                        className="inline-block"
-                                                    /> {drug.doseUnitLabel || 'mg'})
-                                                </span>
+                                                        className={`animate-dose-emphasis inline-block origin-left text-xl font-black tracking-tight ${volumeColorClass}`}
+                                                    />
+                                                    <span className={`text-xs font-extrabold ${volumeColorClass}`}>
+                                                        {drug.doseUnitLabel || 'mg'} / ครั้ง
+                                                    </span>
+                                                </div>
                                             )}
-                                        </div>
-                                    )}
 
-                                    {/* Safety Progress Bar — dose vs. max single-dose ceiling */}
-                                    {hasMaxLimit && (
-                                        <div className="mt-1 mb-0.5">
-                                            <div className="h-1.5 w-full max-w-[150px] bg-gray-100 rounded-full overflow-hidden">
-                                                <div
-                                                    className={`h-full rounded-full transition-all duration-500 ${doseBarColorClass}`}
-                                                    style={{ width: `${dosePct}%` }}
-                                                ></div>
-                                            </div>
-                                            <p className={`text-[10px] font-semibold mt-1 ${doseLabelColorClass}`}>
-                                                {isMaxCapReached && '⚠️ '}{dosePct}% of Max Single Dose
+                                            {/* Safety Progress Bar — dose vs. max single-dose ceiling */}
+                                            {hasMaxLimit && (
+                                                <div className="mt-1 mb-0.5">
+                                                    <div className="h-1.5 w-full max-w-[150px] bg-gray-100 rounded-full overflow-hidden">
+                                                        <div
+                                                            className={`h-full rounded-full transition-all duration-500 ${doseBarColorClass}`}
+                                                            style={{ width: `${dosePct}%` }}
+                                                        ></div>
+                                                    </div>
+                                                    <p className={`text-[10px] font-semibold mt-1 ${doseLabelColorClass}`}>
+                                                        {isMaxCapReached && '⚠️ '}{dosePct}% of Max Single Dose
+                                                    </p>
+                                                </div>
+                                            )}
+
+                                            <p className="text-[11px] font-bold text-textCharcoal mt-0.5 leading-tight">
+                                                🗓️ {effectiveFrequencyText}
                                             </p>
-                                        </div>
-                                    )}
+                                            {bandDesc && (
+                                                <p className="text-[10px] font-semibold text-brandBlue mt-0.5 leading-tight">
+                                                    📋 {bandDesc}
+                                                </p>
+                                            )}
 
-                                    <p className="text-[11px] font-bold text-textCharcoal mt-0.5 leading-tight">
-                                        🗓️ {effectiveFrequencyText}
-                                    </p>
-                                    {bandDesc && (
-                                        <p className="text-[10px] font-semibold text-brandBlue mt-0.5 leading-tight">
-                                            📋 {bandDesc}
-                                        </p>
-                                    )}
-                                </div>
+                                            {/* All-Preparations Stacked Rows */}
+                                            <div className="mt-2 space-y-1" onClick={(e) => e.stopPropagation()}>
+                                                {prepResults.map(pr => {
+                                                    const conc = pr.selectedConc;
+                                                    const isSelected = conc.id === selectedConc.id;
+                                                    const unitLabel = getUnitLabel(conc);
+                                                    const shortLabel = conc.label.split(' (')[0];
+                                                    const formMatch = conc.label.match(/\(([^)]+)\)/);
+                                                    const formTag = formMatch ? formMatch[1].split(',')[0] : '';
+                                                    const isExactOneUnit = (unitLabel === 'เม็ด' || unitLabel === 'ซอง')
+                                                        && pr.calculatedMl === 1
+                                                        && (!pr.calculatedMlMax || pr.calculatedMlMax === 1);
+                                                    const rowCopied = copiedConcId === conc.id;
 
-                                {/* Concentration Selector — segmented control for ≤3 preparations, dropdown for 4+ */}
-                                <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                                    {drug.concentrations.length <= 3 ? (
-                                        <div className="flex flex-wrap gap-1 bg-slate-100 rounded-lg p-0.5">
-                                            {drug.concentrations.map(c => (
-                                                <button
-                                                    key={c.id}
-                                                    onClick={(e) => { e.stopPropagation(); onConcChange(c.id); }}
-                                                    title={c.label}
-                                                    className={`${prepButtonClass} ${
-                                                        selectedConc.id === c.id
-                                                            ? 'bg-white text-brandBlue shadow-sm'
-                                                            : 'text-slate-500 hover:text-textCharcoal'
-                                                    }`}
-                                                >
-                                                    {c.label.split(' (')[0]}
-                                                </button>
-                                            ))}
-                                        </div>
+                                                    return (
+                                                        <div
+                                                            key={conc.id}
+                                                            onClick={(e) => { e.stopPropagation(); onConcChange(conc.id); }}
+                                                            className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border transition-colors cursor-pointer ${
+                                                                isSelected
+                                                                    ? 'border-brandBlue/50 bg-blue-50/50 ring-1 ring-brandBlue/20'
+                                                                    : 'border-slate-200/80 bg-slate-50/70 hover:border-brandBlue/30'
+                                                            }`}
+                                                        >
+                                                            <div className="min-w-0 flex items-center gap-1.5">
+                                                                <div className="min-w-0">
+                                                                    <div className="flex items-center gap-1 flex-wrap">
+                                                                        <span className={`text-[11px] font-extrabold truncate ${isSelected ? 'text-brandBlue' : 'text-textCharcoal'}`}>
+                                                                            {shortLabel}
+                                                                        </span>
+                                                                        {isExactOneUnit && (
+                                                                            <span className="px-1.5 py-0.2 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold shrink-0">
+                                                                                พอดี 1 {unitLabel}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                    {formTag && !isCompact && (
+                                                                        <p className="text-[9px] text-textMuted font-medium truncate leading-tight">
+                                                                            {formTag}
+                                                                        </p>
+                                                                    )}
+                                                                </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => { e.stopPropagation(); setInfoConc(conc); }}
+                                                                    aria-label={`ดูข้อมูลความเข้มข้น ${shortLabel}`}
+                                                                    title="ดูข้อมูลความเข้มข้นยา"
+                                                                    className="press shrink-0 w-4 h-4 rounded-full bg-slate-200 text-slate-500 text-[10px] font-black leading-none hover:bg-brandBlue hover:text-white transition-colors"
+                                                                >
+                                                                    i
+                                                                </button>
+                                                            </div>
+
+                                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                                <span className={`text-sm font-black tracking-tight ${isSelected ? volumeColorClass : 'text-textCharcoal'}`}>
+                                                                    <DoseValue value={formatRange(pr.calculatedMl, pr.calculatedMlMax)} className="inline-block" />{' '}
+                                                                    <span className="text-[11px] font-bold">{unitLabel}</span>
+                                                                </span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => copyPrepLine(e, pr)}
+                                                                    aria-label={`Copy ${shortLabel}`}
+                                                                    title={`Copy ${shortLabel}`}
+                                                                    className={`press rounded-md p-1 border border-transparent transition-colors text-xs leading-none ${
+                                                                        rowCopied
+                                                                            ? 'text-green-500 border-green-200'
+                                                                            : 'text-gray-400 hover:text-blue-600 hover:border-blue-200'
+                                                                    }`}
+                                                                >
+                                                                    {rowCopied ? '✅' : '📋'}
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </>
                                     ) : (
-                                        <select
-                                            value={selectedConc.id}
-                                            onChange={(e) => onConcChange(e.target.value)}
-                                            className={prepSelectClass}
-                                        >
-                                            {drug.concentrations.map(c => (
-                                                <option key={c.id} value={c.id}>
-                                                    {c.label}
-                                                </option>
-                                            ))}
-                                        </select>
+                                        <>
+                                            <div className="flex items-baseline gap-2 flex-wrap">
+                                                <DoseValue
+                                                    value={formatRange(calculatedMl, calculatedMlMax)}
+                                                    className={`animate-dose-emphasis inline-block origin-left text-3xl font-black tracking-tight ${volumeColorClass}`}
+                                                />
+                                                <span className={`text-base font-bold ${volumeColorClass}`}>
+                                                    {getUnitLabel(selectedConc)}
+                                                </span>
+                                                {calculatedMg > 0 && (
+                                                    <span className="text-xs font-semibold text-slate-500">
+                                                        (<DoseValue
+                                                            value={formatRange(calculatedMg, calculatedMgMax)}
+                                                            className="inline-block"
+                                                        /> {drug.doseUnitLabel || 'mg'})
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            {/* Safety Progress Bar — dose vs. max single-dose ceiling */}
+                                            {hasMaxLimit && (
+                                                <div className="mt-1 mb-0.5">
+                                                    <div className="h-1.5 w-full max-w-[150px] bg-gray-100 rounded-full overflow-hidden">
+                                                        <div
+                                                            className={`h-full rounded-full transition-all duration-500 ${doseBarColorClass}`}
+                                                            style={{ width: `${dosePct}%` }}
+                                                        ></div>
+                                                    </div>
+                                                    <p className={`text-[10px] font-semibold mt-1 ${doseLabelColorClass}`}>
+                                                        {isMaxCapReached && '⚠️ '}{dosePct}% of Max Single Dose
+                                                    </p>
+                                                </div>
+                                            )}
+
+                                            <p className="text-[11px] font-bold text-textCharcoal mt-0.5 leading-tight">
+                                                🗓️ {effectiveFrequencyText}
+                                            </p>
+                                            {bandDesc && (
+                                                <p className="text-[10px] font-semibold text-brandBlue mt-0.5 leading-tight">
+                                                    📋 {bandDesc}
+                                                </p>
+                                            )}
+
+                                            <div className="flex items-center gap-1 mt-1.5" onClick={(e) => e.stopPropagation()}>
+                                                <div className="flex flex-wrap gap-1 bg-slate-100 rounded-lg p-0.5">
+                                                    <span className={`${prepButtonClass} bg-white text-brandBlue shadow-sm`}>
+                                                        {selectedConc.label.split(' (')[0]}
+                                                    </span>
+                                                </div>
+                                                <button
+                                                    onClick={(e) => { e.stopPropagation(); setInfoConc(selectedConc); }}
+                                                    aria-label="ดูข้อมูลความเข้มข้นยา"
+                                                    title="ดูข้อมูลความเข้มข้นยา"
+                                                    className="press shrink-0 w-4 h-4 rounded-full bg-slate-200 text-slate-500 text-[10px] font-black leading-none hover:bg-brandBlue hover:text-white transition-colors"
+                                                >
+                                                    i
+                                                </button>
+                                            </div>
+                                        </>
                                     )}
-                                    <button
-                                        onClick={(e) => { e.stopPropagation(); setInfoOpen(true); }}
-                                        aria-label="ดูข้อมูลความเข้มข้นยา"
-                                        title="ดูข้อมูลความเข้มข้นยา"
-                                        className="press shrink-0 w-4 h-4 rounded-full bg-slate-200 text-slate-500 text-[10px] font-black leading-none hover:bg-brandBlue hover:text-white transition-colors"
-                                    >
-                                        i
-                                    </button>
                                 </div>
                             </div>
                         </>
@@ -3709,11 +3816,11 @@
                     </div>
                 </div>
 
-                {infoOpen && (
+                {infoConc && (
                     <ConcentrationInfo
                         drug={drug}
-                        conc={selectedConc}
-                        onClose={() => setInfoOpen(false)}
+                        conc={infoConc}
+                        onClose={() => setInfoConc(null)}
                     />
                 )}
                 </div>
