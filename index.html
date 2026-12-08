@@ -1343,26 +1343,87 @@
             return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
         }
 
-        // Presets that retune the weight/age controls to the patient in front of you.
-        // Switching mode never rewrites an entered value — it only changes granularity.
-        const PATIENT_MODES = {
-            infant: {
-                icon: '🍼',
-                label: 'ทารก (Infant)',
-                hint: 'แรกเกิด – 3 ปี · ปรับน้ำหนักละเอียดขั้นละ 0.1 kg',
-                weight: { min: 1, max: 20, step: 0.1, chips: [3, 4, 5, 7, 10], nudge: 0.1 },
-                age: { min: 0, max: 36 },
-                ageTicks: ['แรกเกิด', '12 ด. (1 ปี)', '24 ด. (2 ปี)', '36 ด. (3 ปี)'],
-            },
-            child: {
-                icon: '🧒',
-                label: 'เด็กโต (Child)',
-                hint: '1 – 18 ปี · ปรับน้ำหนักขั้นละ 0.5 kg',
-                weight: { min: 5, max: 60, step: 0.5, chips: [15, 20, 25, 30, 40], nudge: 0.5 },
-                age: { min: 12, max: 216 },
-                ageTicks: ['1 ปี', '5 ปี', '10 ปี', '18 ปี'],
-            },
-        };
+        // Auto-derived pediatric stage badge from ageMonths (read-only context, not a mode toggle).
+        function getPatientStage(ageMonths) {
+            if (ageMonths === null || ageMonths === undefined || isNaN(ageMonths)) {
+                return {
+                    icon: '👶',
+                    label: 'ไม่ระบุอายุ',
+                    sublabel: 'โปรดระบุอายุเพื่อเช็กเกณฑ์ความปลอดภัย',
+                    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+                };
+            }
+            if (ageMonths < 1) {
+                return {
+                    icon: '👶',
+                    label: 'ทารกแรกเกิด (Neonate)',
+                    sublabel: '< 1 เดือน',
+                    badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
+                };
+            }
+            if (ageMonths < 12) {
+                return {
+                    icon: '🍼',
+                    label: 'ทารก (Infant)',
+                    sublabel: '1 – 11 เดือน',
+                    badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
+                };
+            }
+            if (ageMonths < 36) {
+                return {
+                    icon: '🧸',
+                    label: 'เด็กเล็ก (Toddler)',
+                    sublabel: '1 – 3 ปี',
+                    badgeClass: 'bg-teal-50 text-teal-800 border-teal-200',
+                };
+            }
+            if (ageMonths < 144) {
+                return {
+                    icon: '🧒',
+                    label: 'เด็ก (Child)',
+                    sublabel: '3 – 12 ปี',
+                    badgeClass: 'bg-blue-50 text-brandBlue border-brandBlue/20',
+                };
+            }
+            return {
+                icon: '🧑',
+                label: 'วัยรุ่น (Adolescent)',
+                sublabel: '12 – 18+ ปี',
+                badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+            };
+        }
+
+        // Piecewise non-linear slider helpers (0–1000) so infant ranges stay fine-grained
+        // while older child/adolescent ranges remain smoothly reachable on one slider.
+        function weightToSlider(kg) {
+            if (!kg || isNaN(kg) || kg <= 1) return 0;
+            if (kg >= 70) return 1000;
+            if (kg <= 15) return Math.round(((kg - 1) / 14) * 500);
+            if (kg <= 40) return Math.round(500 + ((kg - 15) / 25) * 350);
+            return Math.round(850 + ((kg - 40) / 30) * 150);
+        }
+
+        function sliderToWeight(pos) {
+            const p = Math.max(0, Math.min(1000, Number(pos) || 0));
+            if (p <= 500) return Math.round((1 + (p / 500) * 14) * 10) / 10;
+            if (p <= 850) return Math.round((15 + ((p - 500) / 350) * 25) * 2) / 2;
+            return Math.round(40 + ((p - 850) / 150) * 30);
+        }
+
+        function ageToSlider(months) {
+            if (months === null || months === undefined || isNaN(months) || months <= 0) return 0;
+            if (months >= 216) return 1000;
+            if (months <= 24) return Math.round((months / 24) * 450);
+            if (months <= 72) return Math.round(450 + ((months - 24) / 48) * 300);
+            return Math.round(750 + ((months - 72) / 144) * 250);
+        }
+
+        function sliderToAge(pos) {
+            const p = Math.max(0, Math.min(1000, Number(pos) || 0));
+            if (p <= 450) return Math.round((p / 450) * 24);
+            if (p <= 750) return Math.round((24 + ((p - 450) / 300) * 48) / 3) * 3;
+            return Math.round((72 + ((p - 750) / 250) * 144) / 6) * 6;
+        }
 
         // Fact-check content is intentionally separate from the calculator data.
         // It documents what must be verified against current local guidance instead
@@ -1600,41 +1661,6 @@
             return <span ref={ref} className={className}>{value}</span>;
         }
 
-        // Animates its own height when the content inside changes size, so swapping
-        // patient modes glides open instead of snapping the layout.
-        function SmoothResize({ children, className = '' }) {
-            const outer = React.useRef(null);
-            const inner = React.useRef(null);
-            const lastH = React.useRef(null);
-
-            React.useLayoutEffect(() => {
-                const o = outer.current, i = inner.current;
-                if (!o || !i || typeof ResizeObserver === 'undefined') return;
-
-                const sync = () => {
-                    const next = i.offsetHeight;
-                    const prev = lastH.current;
-                    lastH.current = next;
-                    if (prev === null || prev === next || !o.animate || prefersReducedMotion()) return;
-                    o.animate(
-                        [{ height: prev + 'px' }, { height: next + 'px' }],
-                        { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-                    );
-                };
-
-                sync();
-                const ro = new ResizeObserver(sync);
-                ro.observe(i);
-                return () => ro.disconnect();
-            }, []);
-
-            return (
-                <div ref={outer} className={`overflow-hidden ${className}`}>
-                    <div ref={inner}>{children}</div>
-                </div>
-            );
-        }
-
         // Locks background scrolling and wires Escape while an overlay is open.
         function useOverlayDismiss(onDismiss) {
             const cb = React.useRef(onDismiss);
@@ -1841,8 +1867,12 @@
             const [ageMonths, setAgeMonths] = React.useState(18); // Default 1.5 yrs
             const [isG6PD, setIsG6PD] = React.useState(false);
             const [hasRenal, setHasRenal] = React.useState(false);
-            const [patientMode, setPatientMode] = React.useState('infant');
-            const mode = PATIENT_MODES[patientMode];
+            const patientStage = getPatientStage(ageMonths);
+            const weightStepHint = weightKg <= 15
+                ? 'ปรับละเอียดขั้นละ 0.1 kg'
+                : weightKg <= 40
+                    ? 'ปรับขั้นละ 0.5 kg'
+                    : 'ปรับขั้นละ 1 kg';
 
             // Search & Section-Nav State — the page is one continuous scroll grouped by
             // category, so "activeCategory" no longer filters; it just tracks which
@@ -2018,28 +2048,16 @@
                     <section className="bg-cardSurface rounded-3xl p-5 sm:p-6 soft-float mb-6 border border-slate-100 lg:p-4 lg:mb-3">
                         <div className="grid grid-cols-1 md:grid-cols-12 lg:grid-cols-1 gap-5 lg:gap-2 items-center">
 
-                            {/* Patient Mode — retunes control granularity, never the entered value */}
-                            <div className="md:col-span-12 lg:col-span-1 flex gap-1 p-1 bg-slate-100 rounded-2xl">
-                                {Object.keys(PATIENT_MODES).map((key) => {
-                                    const m = PATIENT_MODES[key];
-                                    const isActive = patientMode === key;
-                                    return (
-                                        <button
-                                            key={key}
-                                            onClick={() => setPatientMode(key)}
-                                            className={`press flex-1 py-2 lg:py-1.5 rounded-xl text-xs font-bold transition-colors duration-300 ${
-                                                isActive
-                                                    ? 'bg-white text-brandBlue shadow-sm'
-                                                    : 'text-textMuted hover:text-textCharcoal'
-                                            }`}
-                                        >
-                                            {m.icon} {m.label}
-                                        </button>
-                                    );
-                                })}
+                            {/* Auto-derived Pediatric Stage Badge */}
+                            <div className={`md:col-span-12 lg:col-span-1 flex items-center gap-2.5 px-3.5 py-2 rounded-2xl border transition-colors duration-300 ${patientStage.badgeClass}`}>
+                                <span className="text-lg leading-none shrink-0" aria-hidden="true">{patientStage.icon}</span>
+                                <div className="min-w-0 flex-1 flex flex-wrap items-baseline justify-between gap-x-2">
+                                    <span className="text-xs font-bold truncate">{patientStage.label}</span>
+                                    <span className="text-[11px] font-medium opacity-80 shrink-0">{patientStage.sublabel}</span>
+                                </div>
                             </div>
 
-                            {/* Weight Input — number entry + range slider (quick-add chips removed) */}
+                            {/* Weight Input — number entry + piecewise non-linear range slider */}
                             <div className="md:col-span-6 lg:col-span-1 lg:pb-4 lg:border-b lg:border-slate-200">
                                 <label className="block text-xs font-bold uppercase tracking-wider text-brandBlue mb-2">
                                     ⚖️ น้ำหนักผู้ป่วย (Patient Weight)
@@ -2059,31 +2077,32 @@
                                         <span className="text-lg sm:text-xl font-bold text-brandBlue/70 shrink-0">kg</span>
                                     </div>
 
-                                    {/* Weight Range Slider — range and step follow the selected patient mode */}
+                                    {/* Weight Range Slider (0–1000 piecewise non-linear) */}
                                     <input
                                         type="range"
-                                        min={mode.weight.min}
-                                        max={mode.weight.max}
-                                        step={mode.weight.step}
-                                        value={weightKg || mode.weight.min}
-                                        onChange={(e) => setWeightKg(parseFloat(e.target.value) || 0)}
+                                        min="0"
+                                        max="1000"
+                                        step="1"
+                                        value={weightToSlider(weightKg)}
+                                        onChange={(e) => setWeightKg(sliderToWeight(e.target.value))}
                                         className="w-full h-2 mt-1.5 bg-brandBlue/20 rounded-lg appearance-none cursor-pointer accent-brandBlue"
                                     />
+                                    <div className="flex justify-between text-[10px] font-medium text-brandBlue/60 mt-0.5">
+                                        <span>1 kg</span>
+                                        <span>15 kg</span>
+                                        <span>40 kg</span>
+                                        <span>70 kg</span>
+                                    </div>
                                 </div>
 
-                                {/* Mode-dependent hint — cross-fades in, panel height eases to fit */}
-                                <SmoothResize>
-                                    <div key={patientMode} className="animate-fade-swap">
-                                        <p className="text-[10px] font-semibold text-brandBlue/70 mt-2 leading-snug">
-                                            {mode.icon} {mode.hint}
-                                        </p>
-                                    </div>
-                                </SmoothResize>
+                                <p className="text-[10px] font-semibold text-brandBlue/70 mt-2 leading-snug">
+                                    {weightStepHint}
+                                </p>
                             </div>
 
                             {/* Secondary Controls: Age & Safety Toggles */}
                             <div className="md:col-span-6 lg:col-span-1 space-y-4">
-                                {/* Age Selector — number entry + range slider */}
+                                {/* Age Selector — number entry + piecewise non-linear range slider */}
                                 <div className="lg:pt-4 lg:pb-4 lg:border-b lg:border-slate-200">
                                     <div className="flex items-center gap-2 mb-2">
                                         <span className="text-base">👶</span>
@@ -2100,21 +2119,28 @@
                                                 className="w-full min-w-0 bg-transparent text-3xl sm:text-4xl font-extrabold text-textCharcoal outline-none tracking-tight"
                                                 placeholder="0"
                                             />
-                                            <span className="text-xs text-textMuted font-medium shrink-0">เดือน ({ageMonths ? (ageMonths/12).toFixed(1) : 0} ปี)</span>
+                                            <span className="text-xs text-textMuted font-medium shrink-0">
+                                                เดือน ({ageMonths !== null && ageMonths !== undefined && !isNaN(ageMonths) && ageMonths >= 12
+                                                    ? `${Math.floor(ageMonths / 12)} ปี${ageMonths % 12 ? ` ${ageMonths % 12} เดือน` : ''}`
+                                                    : `${ageMonths ? (ageMonths / 12).toFixed(1) : 0} ปี`})
+                                            </span>
                                         </div>
 
-                                        {/* Age Range Slider — span follows the selected patient mode */}
+                                        {/* Age Range Slider (0–1000 piecewise non-linear) */}
                                         <input
                                             type="range"
-                                            min={mode.age.min}
-                                            max={mode.age.max}
+                                            min="0"
+                                            max="1000"
                                             step="1"
-                                            value={ageMonths ?? mode.age.min}
-                                            onChange={(e) => setAgeMonths(parseInt(e.target.value))}
+                                            value={ageToSlider(ageMonths)}
+                                            onChange={(e) => setAgeMonths(sliderToAge(e.target.value))}
                                             className="w-full h-2 mt-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-brandBlue"
                                         />
-                                        <div key={patientMode} className="animate-fade-swap flex justify-between text-[10px] font-medium text-textMuted mt-0.5">
-                                            {mode.ageTicks.map((t) => <span key={t}>{t}</span>)}
+                                        <div className="flex justify-between text-[10px] font-medium text-textMuted mt-0.5">
+                                            <span>แรกเกิด</span>
+                                            <span>2 ปี</span>
+                                            <span>6 ปี</span>
+                                            <span>18 ปี</span>
                                         </div>
                                     </div>
                                 </div>
