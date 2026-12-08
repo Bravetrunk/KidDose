@@ -76,6 +76,10 @@ Also exercise the calculator in a browser with representative weights, age limit
 
 See [`docs/README.md`](docs/README.md) for the project specifications, design system, and source dose table included with the repository.
 
+## Deployment
+
+KidDose is a static PWA with no build step and can be deployed directly to Vercel. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for Vercel Dashboard and CLI deployment instructions, plus service worker cache-busting notes.
+
 ## License
 
 No license has been declared yet. Treat the repository as all-rights-reserved until the project owner adds a license and confirms the licensing status of the included reference material.
