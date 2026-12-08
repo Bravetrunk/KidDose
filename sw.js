@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kiddose-v13';
+const CACHE_NAME = 'kiddose-v14';
 const ASSETS = [
   './',
   './index.html',

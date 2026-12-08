@@ -181,6 +181,42 @@
         }
         .animate-fade-swap { animation: fadeSwap 0.3s var(--ease-soft) backwards; }
 
+        /* Sticky Compact Patient Bar slide-down */
+        @keyframes slideDownIn {
+            from { opacity: 0; transform: translateY(-100%); }
+            to   { opacity: 1; transform: none; }
+        }
+        .animate-slide-down-in { animation: slideDownIn 0.26s var(--ease-soft) both; }
+
+        /* Floating action button pop-in */
+        @keyframes fabIn {
+            from { opacity: 0; transform: translateY(14px) scale(0.88); }
+            to   { opacity: 1; transform: none; }
+        }
+        .animate-fab-in { animation: fabIn 0.28s var(--ease-bounce) both; }
+
+        /* Badge / star spring pop */
+        @keyframes badgePop {
+            0%   { transform: scale(1); }
+            45%  { transform: scale(1.28); }
+            75%  { transform: scale(0.95); }
+            100% { transform: scale(1); }
+        }
+        .animate-badge-pop { animation: badgePop 0.36s var(--ease-bounce) both; }
+
+        /* Smooth GPU-friendly accordion */
+        .accordion-grid {
+            display: grid;
+            grid-template-rows: 0fr;
+            opacity: 0;
+            transition: grid-template-rows 0.3s var(--ease-soft), opacity 0.25s ease;
+        }
+        .accordion-grid[data-open="true"] {
+            grid-template-rows: 1fr;
+            opacity: 1;
+        }
+        .accordion-inner { overflow: hidden; }
+
         /* Colour/elevation changes glide between safe → caution → contraindicated */
         .morph {
             transition: background-color 0.5s var(--ease-soft),
@@ -2872,7 +2908,7 @@
 
                     {/* Sticky Compact Patient Bar — Phone/Portrait only, shown when Patient Context Card scrolls out of view */}
                     {!viewport.useSplitPane && showStickyPatientBar && (
-                        <div className="fixed top-0 inset-x-0 z-30 pt-[env(safe-area-inset-top)] bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
+                        <div className="animate-slide-down-in print:hidden fixed top-0 inset-x-0 z-30 pt-[env(safe-area-inset-top)] bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
                             <button
                                 type="button"
                                 onClick={() => patientCardRef.current && patientCardRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })}
@@ -3111,12 +3147,14 @@
                                 </div>
                             </div>
 
-                            {/* Weight-for-Age Typo Sanity Alert (non-blocking) */}
-                            {weightTypoWarning && (
-                                <div className={`${viewport.useSplitPane ? '' : 'md:col-span-12'} p-2.5 rounded-2xl bg-amberBg border border-amberWarning/60 text-amber-800 text-[11px] font-bold leading-snug`}>
-                                    ⚠️ น้ำหนัก ({weightKg} kg) ดูไม่สอดคล้องกับอายุ ({ageMonths} เดือน) — โปรดตรวจสอบจุดทศนิยมอีกครั้ง
+                            {/* Weight-for-Age Typo Sanity Alert (non-blocking, smooth accordion) */}
+                            <div className={`accordion-grid ${viewport.useSplitPane ? '' : 'md:col-span-12'}`} data-open={weightTypoWarning}>
+                                <div className="accordion-inner">
+                                    <div className="p-2.5 rounded-2xl bg-amberBg border border-amberWarning/60 text-amber-800 text-[11px] font-bold leading-snug">
+                                        ⚠️ น้ำหนัก ({weightKg} kg) ดูไม่สอดคล้องกับอายุ ({ageMonths} เดือน) — โปรดตรวจสอบจุดทศนิยมอีกครั้ง
+                                    </div>
                                 </div>
-                            )}
+                            </div>
 
                             {/* Collapsible Pediatric Quick-Ref Strip (Vitals & IV Fluid) */}
                             <div className={`${viewport.useSplitPane ? '' : 'md:col-span-12'} pt-1 border-t border-slate-100`}>
@@ -3129,42 +3167,44 @@
                                     <span>📊 Quick-Ref: Normal Vitals &amp; IV Fluid</span>
                                     <span className="text-[10px] text-textMuted">{showQuickRef ? 'ซ่อน ▲' : 'แสดง ▼'}</span>
                                 </button>
-                                {showQuickRef && (
-                                    <div className="mt-2 p-3 rounded-2xl bg-bgWarm border border-slate-200/80 space-y-2.5 text-[11px]">
-                                        <div>
-                                            <p className="font-extrabold text-brandBlue">💧 Holliday-Segar Maintenance IV Fluid</p>
-                                            <p className="font-bold text-textCharcoal mt-0.5">
-                                                {maintenanceFluid.mlPerDay} mL/day ({maintenanceFluid.mlPerHour} mL/hr)
-                                            </p>
-                                            <p className="text-[10px] text-textMuted font-medium mt-0.5">
-                                                ORS (Mild–Mod dehydration): 50–100 mL/kg ใน 4 ชม.{weightKg > 0 ? ` (${Math.round(weightKg * 50)}–${Math.round(weightKg * 100)} mL)` : ''}
-                                            </p>
-                                        </div>
-                                        <div className="pt-2 border-t border-slate-200/70">
-                                            <p className="font-extrabold text-textCharcoal">
-                                                🫀 Expected Normal Vitals {normalVitals ? `(${normalVitals.stage})` : ''}
-                                            </p>
-                                            {normalVitals ? (
-                                                <div className="grid grid-cols-3 gap-1.5 mt-1 text-[10px] font-bold">
-                                                    <div className="bg-white px-2 py-1 rounded-lg border border-slate-200/70">
-                                                        <span className="text-textMuted block">HR</span>
-                                                        {normalVitals.hr}
+                                <div className="accordion-grid" data-open={showQuickRef}>
+                                    <div className="accordion-inner">
+                                        <div className="mt-2 p-3 rounded-2xl bg-bgWarm border border-slate-200/80 space-y-2.5 text-[11px]">
+                                            <div>
+                                                <p className="font-extrabold text-brandBlue">💧 Holliday-Segar Maintenance IV Fluid</p>
+                                                <p className="font-bold text-textCharcoal mt-0.5">
+                                                    {maintenanceFluid.mlPerDay} mL/day ({maintenanceFluid.mlPerHour} mL/hr)
+                                                </p>
+                                                <p className="text-[10px] text-textMuted font-medium mt-0.5">
+                                                    ORS (Mild–Mod dehydration): 50–100 mL/kg ใน 4 ชม.{weightKg > 0 ? ` (${Math.round(weightKg * 50)}–${Math.round(weightKg * 100)} mL)` : ''}
+                                                </p>
+                                            </div>
+                                            <div className="pt-2 border-t border-slate-200/70">
+                                                <p className="font-extrabold text-textCharcoal">
+                                                    🫀 Expected Normal Vitals {normalVitals ? `(${normalVitals.stage})` : ''}
+                                                </p>
+                                                {normalVitals ? (
+                                                    <div className="grid grid-cols-3 gap-1.5 mt-1 text-[10px] font-bold">
+                                                        <div className="bg-white px-2 py-1 rounded-lg border border-slate-200/70">
+                                                            <span className="text-textMuted block">HR</span>
+                                                            {normalVitals.hr}
+                                                        </div>
+                                                        <div className="bg-white px-2 py-1 rounded-lg border border-slate-200/70">
+                                                            <span className="text-textMuted block">RR</span>
+                                                            {normalVitals.rr}
+                                                        </div>
+                                                        <div className="bg-white px-2 py-1 rounded-lg border border-slate-200/70">
+                                                            <span className="text-textMuted block">SBP</span>
+                                                            {normalVitals.sbp}
+                                                        </div>
                                                     </div>
-                                                    <div className="bg-white px-2 py-1 rounded-lg border border-slate-200/70">
-                                                        <span className="text-textMuted block">RR</span>
-                                                        {normalVitals.rr}
-                                                    </div>
-                                                    <div className="bg-white px-2 py-1 rounded-lg border border-slate-200/70">
-                                                        <span className="text-textMuted block">SBP</span>
-                                                        {normalVitals.sbp}
-                                                    </div>
-                                                </div>
-                                            ) : (
-                                                <p className="text-[10px] text-amber-700 font-semibold mt-0.5">โปรดระบุอายุเพื่อแสดงค่า Vitals ปกติ</p>
-                                            )}
+                                                ) : (
+                                                    <p className="text-[10px] text-amber-700 font-semibold mt-0.5">โปรดระบุอายุเพื่อแสดงค่า Vitals ปกติ</p>
+                                                )}
+                                            </div>
                                         </div>
                                     </div>
-                                )}
+                                </div>
                             </div>
 
                         </div>
@@ -3373,7 +3413,7 @@
                         <button
                             onClick={() => scrollToSection(groupedDrugs[0] ? groupedDrugs[0].cat : categories[0])}
                             aria-label="กลับไปด้านบน"
-                            className={`press fixed ${orderBasket.length > 0 ? 'bottom-20' : 'bottom-6'} right-6 z-40 w-12 h-12 rounded-full bg-brandBlue text-white shadow-lg flex items-center justify-center text-xl font-bold hover:bg-brandBlueHover transition-all soft-glow`}
+                            className={`animate-fab-in print:hidden press fixed ${orderBasket.length > 0 ? 'bottom-20' : 'bottom-6'} right-6 z-40 w-12 h-12 rounded-full bg-brandBlue text-white shadow-lg flex items-center justify-center text-xl font-bold hover:bg-brandBlueHover transition-all soft-glow`}
                         >
                             ↑
                         </button>
@@ -3507,10 +3547,13 @@
                             <button
                                 type="button"
                                 onClick={() => setBasketOpen(!basketOpen)}
-                                className="press fixed bottom-5 right-5 z-40 px-4 py-3 rounded-full bg-textCharcoal hover:bg-brandBlue text-white text-xs font-extrabold shadow-xl flex items-center gap-2 transition-colors"
+                                className="animate-fab-in print:hidden press fixed bottom-5 right-5 z-40 px-4 py-3 rounded-full bg-textCharcoal hover:bg-brandBlue text-white text-xs font-extrabold shadow-xl flex items-center gap-2 transition-colors"
                             >
                                 <span>🧾 Order Basket</span>
-                                <span className="px-2 py-0.5 rounded-full bg-brandBlue text-white text-[11px] font-black">
+                                <span
+                                    key={orderBasket.length}
+                                    className="animate-badge-pop px-2 py-0.5 rounded-full bg-brandBlue text-white text-[11px] font-black"
+                                >
                                     {orderBasket.length}
                                 </span>
                             </button>
@@ -3725,7 +3768,9 @@
                                     isPinned ? 'bg-amber-100 text-amber-500' : 'bg-slate-100 text-slate-400 hover:text-amber-500'
                                 }`}
                             >
-                                {isPinned ? '⭐' : '☆'}
+                                <span key={isPinned ? 'pinned' : 'unpinned'} className={isPinned ? 'animate-badge-pop inline-block' : 'inline-block'}>
+                                    {isPinned ? '⭐' : '☆'}
+                                </span>
                             </button>
                         </div>
                     </div>
