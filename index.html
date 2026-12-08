@@ -224,9 +224,10 @@
         }
 
         @media print {
-            body * { visibility: hidden; }
-            #caregiver-print-sheet, #caregiver-print-sheet * { visibility: visible; }
-            #caregiver-print-sheet {
+            body[data-print-mode="caregiver"] * { visibility: hidden; }
+            body[data-print-mode="caregiver"] #caregiver-print-sheet,
+            body[data-print-mode="caregiver"] #caregiver-print-sheet * { visibility: visible; }
+            body[data-print-mode="caregiver"] #caregiver-print-sheet {
                 position: fixed;
                 inset: 0;
                 width: 100%;
@@ -236,6 +237,39 @@
                 box-shadow: none;
                 border: none;
                 border-radius: 0;
+            }
+
+            body[data-print-mode="thermal"] * { visibility: hidden; }
+            body[data-print-mode="thermal"] #thermal-label-print-sheet,
+            body[data-print-mode="thermal"] #thermal-label-print-sheet * { visibility: visible; }
+            body[data-print-mode="thermal"] #thermal-label-print-sheet {
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 100mm;
+                margin: 0;
+                padding: 0;
+                background: #fff;
+                color: #000;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            body[data-print-mode="thermal"] .thermal-label-page {
+                width: 100mm;
+                height: 150mm;
+                padding: 5mm;
+                margin: 0 !important;
+                border: none !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+                box-sizing: border-box;
+                page-break-after: always;
+                break-after: page;
+                overflow: hidden;
+            }
+            body[data-print-mode="thermal"] .thermal-label-page:last-child {
+                page-break-after: auto;
+                break-after: auto;
             }
         }
     </style>
@@ -2611,6 +2645,8 @@
             const [orderBasket, setOrderBasket] = React.useState([]);
             const [basketOpen, setBasketOpen] = React.useState(false);
             const [showCaregiverSheet, setShowCaregiverSheet] = React.useState(false);
+            const [patientName, setPatientName] = React.useState('');
+            const [thermalItems, setThermalItems] = React.useState(null);
             const [showQuickRef, setShowQuickRef] = React.useState(false);
             const weightTypoWarning = checkWeightForAgeSanity(weightKg, ageMonths);
             const maintenanceFluid = calcMaintenanceFluid(weightKg);
@@ -2668,6 +2704,8 @@
                 setOrderBasket([]);
                 setBasketOpen(false);
                 setShowCaregiverSheet(false);
+                setPatientName('');
+                setThermalItems(null);
                 showToast('พร้อมรับผู้ป่วยรายถัดไป');
                 requestAnimationFrame(() => {
                     if (weightInputRef.current) {
@@ -3463,20 +3501,36 @@
                                         })}
                                     </div>
 
-                                    <div className="p-3 border-t border-slate-100 bg-white grid grid-cols-2 gap-2">
+                                    <div className="p-3 border-t border-slate-100 bg-white grid grid-cols-3 gap-1.5">
                                         <button
                                             type="button"
                                             onClick={handleCopyAllToEMR}
-                                            className="press py-2.5 px-2 rounded-2xl bg-brandBlue hover:bg-brandBlueHover text-white text-xs font-extrabold shadow-sm transition-colors"
+                                            className="press py-2.5 px-1.5 rounded-2xl bg-brandBlue hover:bg-brandBlueHover text-white text-[11px] font-extrabold shadow-sm transition-colors"
                                         >
-                                            📋 Copy All to EMR
+                                            📋 Copy EMR
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => { setBasketOpen(false); setShowCaregiverSheet(true); }}
-                                            className="press py-2.5 px-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition-colors"
+                                            className="press py-2.5 px-1.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold shadow-sm transition-colors"
                                         >
-                                            👨‍👩‍👧 ใบป้อนยาผู้ปกครอง
+                                            👨‍👩‍👧 ใบป้อนยา
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const items = orderBasket.map(item => {
+                                                    const drug = MASTER_DRUGS.find(d => d.id === item.drugId);
+                                                    if (!drug) return null;
+                                                    const res = calculateDose(drug, weightKg, ageMonths, isG6PD, hasRenal, selectedConcs[drug.id], selectedDoseOptions[drug.id]);
+                                                    return { drug, result: res, durationDays: item.durationDays };
+                                                }).filter(Boolean);
+                                                setBasketOpen(false);
+                                                setThermalItems(items);
+                                            }}
+                                            className="press py-2.5 px-1.5 rounded-2xl bg-textCharcoal hover:bg-black text-white text-[11px] font-extrabold shadow-sm transition-colors"
+                                        >
+                                            🏷️ ฉลาก 100×150
                                         </button>
                                     </div>
                                 </div>
@@ -3506,6 +3560,10 @@
                             result={modalResult}
                             weightKg={weightKg}
                             ageMonths={ageMonths}
+                            onPrintThermal={(res) => {
+                                setModalResult(null);
+                                setThermalItems([{ drug: res.drug, result: res, durationDays: getDefaultDuration(res.drug) }]);
+                            }}
                             onClose={() => setModalResult(null)}
                         />
                     )}
@@ -3525,6 +3583,17 @@
                             selectedDoseOptions={selectedDoseOptions}
                             onClose={() => setShowCaregiverSheet(false)}
                             onCopyToast={showToast}
+                        />
+                    )}
+
+                    {thermalItems && thermalItems.length > 0 && (
+                        <ThermalLabelModal
+                            items={thermalItems}
+                            weightKg={weightKg}
+                            ageMonths={ageMonths}
+                            patientName={patientName}
+                            onPatientNameChange={setPatientName}
+                            onClose={() => setThermalItems(null)}
                         />
                     )}
 
@@ -4375,7 +4444,16 @@
                             </button>
                             <button
                                 type="button"
-                                onClick={() => window.print()}
+                                onClick={() => {
+                                    document.body.dataset.printMode = 'caregiver';
+                                    const cleanup = () => {
+                                        delete document.body.dataset.printMode;
+                                        window.removeEventListener('afterprint', cleanup);
+                                    };
+                                    window.addEventListener('afterprint', cleanup);
+                                    window.print();
+                                    window.setTimeout(cleanup, 1500);
+                                }}
                                 className="press py-2.5 px-3 rounded-2xl bg-brandBlue hover:bg-brandBlueHover text-white text-xs font-extrabold shadow-sm transition-colors"
                             >
                                 🖨️ พิมพ์ใบป้อนยา
@@ -4468,7 +4546,279 @@
             );
         }
 
-        function ClinicalDetailModal({ result, weightKg, ageMonths, onClose }) {
+        function ThermalLabelModal({ items, weightKg, ageMonths, patientName, onPatientNameChange, onClose }) {
+            useOverlayDismiss(onClose);
+
+            const [clinicHeader, setClinicHeader] = React.useState(() => {
+                try {
+                    const saved = localStorage.getItem('kiddose-clinic-header');
+                    if (saved) return JSON.parse(saved);
+                } catch (e) {}
+                return { name: 'KidDose Pediatric Clinic', phone: '' };
+            });
+
+            React.useEffect(() => {
+                try {
+                    localStorage.setItem('kiddose-clinic-header', JSON.stringify(clinicHeader));
+                } catch (e) {}
+            }, [clinicHeader]);
+
+            const cleanupPrint = React.useCallback(() => {
+                delete document.body.dataset.printMode;
+                const oldStyle = document.getElementById('thermal-page-style');
+                if (oldStyle) oldStyle.remove();
+            }, []);
+
+            React.useEffect(() => () => cleanupPrint(), [cleanupPrint]);
+
+            const handlePrintThermal = () => {
+                cleanupPrint();
+                const styleEl = document.createElement('style');
+                styleEl.id = 'thermal-page-style';
+                styleEl.textContent = '@page { size: 100mm 150mm; margin: 0; }';
+                document.head.appendChild(styleEl);
+                document.body.dataset.printMode = 'thermal';
+
+                const onAfter = () => {
+                    cleanupPrint();
+                    window.removeEventListener('afterprint', onAfter);
+                };
+                window.addEventListener('afterprint', onAfter);
+                window.print();
+                window.setTimeout(cleanupPrint, 2000);
+            };
+
+            const ageText = (ageMonths === null || ageMonths === undefined || isNaN(ageMonths))
+                ? 'ไม่ระบุอายุ'
+                : ageMonths >= 12
+                    ? `${Math.floor(ageMonths / 12)} ปี${ageMonths % 12 ? ` ${ageMonths % 12} เดือน` : ''}`
+                    : `${ageMonths} เดือน`;
+
+            const todayThai = new Date().toLocaleDateString('th-TH', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+            });
+
+            return (
+                <div
+                    onClick={onClose}
+                    className="animate-backdrop-in fixed inset-0 z-50 bg-textCharcoal/60 backdrop-blur-sm flex items-center justify-center p-4"
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="animate-panel-in bg-slate-100 rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-5 soft-glow border border-slate-200 space-y-4"
+                    >
+                        {/* Controls Bar (hidden when printing) */}
+                        <div className="print:hidden bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
+                            <div className="flex items-start justify-between gap-3">
+                                <div>
+                                    <h2 className="text-base font-extrabold text-textCharcoal">
+                                        🏷️ พิมพ์ฉลากยาความร้อน (100 × 150 mm)
+                                    </h2>
+                                    <p className="text-xs font-bold text-brandBlue mt-0.5">
+                                        พร้อมพิมพ์ {items.length} ฉลาก (100 × 150 mm)
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={onClose}
+                                    className="press w-8 h-8 shrink-0 rounded-full bg-slate-100 text-textMuted font-bold hover:bg-slate-200 text-sm"
+                                    aria-label="ปิด"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <div>
+                                    <label className="block text-[10px] font-bold text-textMuted mb-1">ชื่อคลินิก / โรงพยาบาล</label>
+                                    <input
+                                        type="text"
+                                        value={clinicHeader.name}
+                                        onChange={(e) => setClinicHeader(prev => ({ ...prev, name: e.target.value }))}
+                                        placeholder="KidDose Pediatric Clinic"
+                                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-textCharcoal outline-none focus:border-brandBlue"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-bold text-textMuted mb-1">เบอร์โทรติดต่อ (ไม่บังคับ)</label>
+                                    <input
+                                        type="text"
+                                        value={clinicHeader.phone}
+                                        onChange={(e) => setClinicHeader(prev => ({ ...prev, phone: e.target.value }))}
+                                        placeholder="02-xxx-xxxx"
+                                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-textCharcoal outline-none focus:border-brandBlue"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-bold text-textMuted mb-1">ชื่อผู้ป่วย / ชื่อเล่น (ไม่บันทึก)</label>
+                                    <input
+                                        type="text"
+                                        value={patientName}
+                                        onChange={(e) => onPatientNameChange(e.target.value)}
+                                        placeholder="น้อง..."
+                                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-textCharcoal outline-none focus:border-brandBlue"
+                                    />
+                                </div>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={handlePrintThermal}
+                                className="press w-full py-2.5 rounded-2xl bg-textCharcoal hover:bg-black text-white text-xs font-extrabold shadow-sm transition-colors"
+                            >
+                                🖨️ พิมพ์ฉลากความร้อน (100×150 mm)
+                            </button>
+                        </div>
+
+                        {/* Thermal Labels Preview & Print Target */}
+                        <div id="thermal-label-print-sheet" className="flex flex-col items-center gap-4">
+                            {items.map((item, idx) => {
+                                const { drug, result: res, durationDays } = item;
+                                const conc = res.selectedConc;
+                                const unitLabel = getUnitLabel(conc);
+                                const unitDisplay = unitLabel === 'mL' ? 'mL (ซีซี)' : unitLabel;
+                                const doseStr = res.calculatedMlMax && res.calculatedMlMax !== res.calculatedMl
+                                    ? `${formatSafeDoseNumber(res.calculatedMl)} – ${formatSafeDoseNumber(res.calculatedMlMax)}`
+                                    : formatSafeDoseNumber(res.calculatedMl);
+                                const schedule = translateFrequencyForCaregiver(drug, res.effectiveFrequencyText, res.effectiveDosesPerDay, durationDays);
+                                const est = estimateDispensing(res, durationDays);
+                                const tips = getCaregiverDrugTips(drug, conc);
+                                const divAlert = getUnitDivisibilityAlert(conc, res.calculatedMl, res.calculatedMlMax);
+
+                                // B&W Mini Syringe math
+                                const targetMax = (res.calculatedMlMax && res.calculatedMlMax > res.calculatedMl) ? res.calculatedMlMax : res.calculatedMl;
+                                const cap = targetMax <= 1 ? 1 : targetMax <= 3 ? 3 : targetMax <= 5 ? 5 : 10;
+                                const isMultiDraw = targetMax > 10;
+                                const fullDraws = Math.floor(res.calculatedMl / 10);
+                                const rem = parseFloat((res.calculatedMl % 10).toFixed(1));
+                                const fillMl = isMultiDraw ? (rem > 0 ? rem : 10) : res.calculatedMl;
+                                const fillPct = Math.min(100, Math.max(0, (fillMl / cap) * 100));
+                                const tickCount = cap <= 1 ? 10 : cap <= 3 ? 6 : cap <= 5 ? 5 : 10;
+                                const ticks = Array.from({ length: tickCount + 1 }, (_, i) => ({
+                                    val: parseFloat(((i / tickCount) * cap).toFixed(1)),
+                                    pct: (i / tickCount) * 100,
+                                }));
+
+                                return (
+                                    <div
+                                        key={`${drug.id}-${idx}`}
+                                        className="thermal-label-page bg-white text-black border-2 border-black rounded-xl shadow-sm flex flex-col justify-between"
+                                        style={{ width: '100mm', minHeight: '150mm', padding: '5mm', boxSizing: 'border-box', color: '#000000', backgroundColor: '#FFFFFF' }}
+                                    >
+                                        <div className="space-y-2.5">
+                                            {/* 1. Header Strip */}
+                                            <div className="flex items-start justify-between gap-2 pb-1.5 border-b-[1.5px] border-black">
+                                                <div className="min-w-0">
+                                                    <p className="text-[13px] font-black leading-tight truncate text-black">
+                                                        {clinicHeader.name.trim() || 'KidDose Pediatric Clinic'}
+                                                    </p>
+                                                    {clinicHeader.phone.trim() && (
+                                                        <p className="text-[10px] font-bold text-black">โทร. {clinicHeader.phone.trim()}</p>
+                                                    )}
+                                                </div>
+                                                <div className="text-right shrink-0">
+                                                    <p className="text-[10px] font-bold text-black">{todayThai}</p>
+                                                    <p className="text-[10px] font-black text-black">{idx + 1}/{items.length}</p>
+                                                </div>
+                                            </div>
+
+                                            {/* 2. Patient Info Row */}
+                                            <div className="text-[11px] font-bold text-black border-b border-black pb-1.5 flex flex-col gap-0.5">
+                                                <p>ผู้ป่วย: <span className="font-black">{patientName.trim() || '________________________'}</span></p>
+                                                <p>น้ำหนัก: <span className="font-black">{weightKg} kg</span> · อายุ: <span className="font-black">{ageText}</span></p>
+                                            </div>
+
+                                            {/* 3. Drug Title Block */}
+                                            <div className="space-y-1">
+                                                <p className="text-[15px] font-black leading-tight text-black">{drug.genericNameEn}</p>
+                                                <p className="text-[12px] font-bold leading-tight text-black">{drug.genericNameTh}</p>
+                                                <span className="inline-block px-2 py-0.5 border-[1.5px] border-black rounded text-[10px] font-black text-black">
+                                                    {conc.label.split(' (')[0]}
+                                                </span>
+                                            </div>
+
+                                            {/* 4. Hero Dosage Box */}
+                                            <div className="border-[2.5px] border-black rounded-lg p-2.5 text-center space-y-1">
+                                                <p className="text-[10px] font-black uppercase tracking-wider text-black">วิธีรับประทาน / ขนาดยา</p>
+                                                <p className="text-3xl font-black leading-none text-black">
+                                                    ครั้งละ {doseStr} {unitDisplay}
+                                                </p>
+                                                <p className="text-[13px] font-black leading-snug text-black pt-1">
+                                                    {schedule}
+                                                </p>
+                                                {est.label && est.label !== '—' && (
+                                                    <p className="text-[11px] font-bold text-black border-t border-black pt-1 mt-1">
+                                                        จ่ายยา ({durationDays === 1 ? '1 วัน' : `${durationDays} วัน`}): {est.label}
+                                                    </p>
+                                                )}
+                                            </div>
+
+                                            {/* 5. High-Contrast B&W Mini Syringe Bar */}
+                                            {unitLabel === 'mL' && res.calculatedMl > 0 && (
+                                                <div className="border border-black rounded-lg p-2 space-y-1">
+                                                    <div className="flex items-center justify-between text-[11px] font-black text-black">
+                                                        <span>ดึงยาถึงขีด {doseStr} mL</span>
+                                                        <span>ไซริงค์ {cap} mL</span>
+                                                    </div>
+                                                    {isMultiDraw && (
+                                                        <p className="text-[10px] font-black text-black">
+                                                            ตวงด้วยไซริงค์ 10 mL จำนวน {fullDraws} ครั้ง{rem > 0 ? ` + ${rem} mL` : ''}
+                                                        </p>
+                                                    )}
+                                                    <div className="relative h-5 border-[1.5px] border-black bg-white overflow-hidden">
+                                                        <div
+                                                            className="absolute inset-y-0 left-0 bg-black"
+                                                            style={{ width: `${fillPct}%` }}
+                                                        ></div>
+                                                        {ticks.map((t, ti) => (
+                                                            <div
+                                                                key={ti}
+                                                                className="absolute top-0 bottom-0 border-l border-black/50"
+                                                                style={{ left: `${t.pct}%` }}
+                                                            ></div>
+                                                        ))}
+                                                    </div>
+                                                    <div className="relative h-3">
+                                                        {ticks.filter((_, i) => i === 0 || i === tickCount || i % 2 === 0).map((t, ti) => (
+                                                            <span
+                                                                key={ti}
+                                                                className="absolute -translate-x-1/2 text-[8px] font-black text-black"
+                                                                style={{ left: `${t.pct}%` }}
+                                                            >
+                                                                {t.val}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {/* 6. Drug-Specific Tips & Warnings */}
+                                            <div className="space-y-0.5 text-[10px] font-bold text-black leading-snug">
+                                                {divAlert && divAlert.level === 'impractical' && (
+                                                    <p className="font-black">⚠️ {divAlert.detail}</p>
+                                                )}
+                                                {tips.map((tip, ti) => (
+                                                    <p key={ti}>• {tip}</p>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        {/* 7. Footer Safety Line */}
+                                        <div className="mt-auto pt-1.5 border-t border-black text-[9.5px] font-black text-black leading-tight">
+                                            เก็บให้พ้นมือเด็ก • หากมีผื่นลมพิษ ปากบวม หรือหายใจหอบ ให้หยุดยาและพบแพทย์ทันที
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function ClinicalDetailModal({ result, weightKg, ageMonths, onPrintThermal, onClose }) {
             const { drug, calculatedMg, calculatedMgMax, calculatedMl, calculatedMlMax, selectedConc,
                     selectedDoseOption, effectiveStdMgKg, effectiveMaxSingleDoseMg, effectiveFrequencyText, weightBandInfo,
                     isMaxCapReached, hasRedFlag, alertMessages, bandDesc, noDose } = result;
@@ -4648,7 +4998,19 @@
                         </div>
 
                         {/* Modal Action Footer */}
-                        <div className="mt-6 pt-4 border-t border-slate-100 flex justify-end">
+                        <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <button
+                                type="button"
+                                disabled={hasRedFlag || noDose}
+                                onClick={() => onPrintThermal && onPrintThermal(result)}
+                                className={`press px-4 py-2.5 rounded-full font-bold text-xs transition-colors ${
+                                    hasRedFlag || noDose
+                                        ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                                        : 'bg-textCharcoal text-white hover:bg-black shadow-md'
+                                }`}
+                            >
+                                🏷️ พิมพ์ฉลาก 100×150
+                            </button>
                             <button
                                 onClick={onClose}
                                 className="press px-5 py-2.5 rounded-full bg-brandBlue text-white font-bold text-xs hover:bg-brandBlueHover shadow-md"
