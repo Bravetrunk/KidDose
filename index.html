@@ -222,6 +222,22 @@
         ::-webkit-scrollbar-thumb:hover {
             background: #94A3B8;
         }
+
+        @media print {
+            body * { visibility: hidden; }
+            #caregiver-print-sheet, #caregiver-print-sheet * { visibility: visible; }
+            #caregiver-print-sheet {
+                position: fixed;
+                inset: 0;
+                width: 100%;
+                max-width: none;
+                max-height: none;
+                overflow: visible;
+                box-shadow: none;
+                border: none;
+                border-radius: 0;
+            }
+        }
     </style>
 </head>
 <body class="min-h-screen bg-bgWarm text-textCharcoal selection:bg-brandBlue selection:text-white">
@@ -1689,6 +1705,112 @@
             return 'mL';
         }
 
+        // ISMP-safe dose formatting: preserve leading zero (0.5) and strip trailing .0 (5.0 -> 5).
+        function formatSafeDoseNumber(n) {
+            if (n === null || n === undefined || isNaN(n)) return '0';
+            return parseFloat(Number(n).toFixed(2)).toString();
+        }
+
+        function getUnitDivisibilityAlert(conc, amountMin, amountMax) {
+            if (!conc || getUnitLabel(conc) === 'mL') return null;
+            const vals = [amountMin];
+            if (amountMax !== null && amountMax !== undefined && amountMax !== amountMin) {
+                vals.push(amountMax);
+            }
+            const label = conc.label || '';
+            const isCapsuleOrSachet = label.includes('Capsule') || label.includes('ซอง') || label.includes('Sachet');
+
+            if (isCapsuleOrSachet) {
+                const bad = vals.some(v => v < 0.95 || Math.abs(v - Math.round(v)) > 0.05);
+                if (bad) {
+                    return {
+                        level: 'impractical',
+                        badge: '⚠️ แบ่งไม่ลงตัว',
+                        detail: 'รูปแบบแคปซูล/ซองแบ่งไม่ลงตัว — แนะนำใช้ยาน้ำหรือขนาดที่พอดีแทน',
+                    };
+                }
+                return null;
+            }
+
+            const badTablet = vals.some(v => {
+                if (v < 0.45) return true;
+                const doubled = v * 2;
+                return Math.abs(doubled - Math.round(doubled)) > 0.1;
+            });
+            if (badTablet) {
+                return {
+                    level: 'impractical',
+                    badge: '⚠️ แบ่งเม็ดไม่ลงตัว',
+                    detail: 'แบ่งเม็ดไม่ลงตัว — แนะนำใช้ยาน้ำหรือความแรงที่เหมาะสมกว่า',
+                };
+            }
+
+            const isHalf = vals.some(v => Math.abs((v % 1) - 0.5) <= 0.05);
+            if (isHalf) {
+                return {
+                    level: 'half',
+                    badge: '✂️ หักครึ่งเม็ด',
+                    detail: null,
+                };
+            }
+            return null;
+        }
+
+        function translateFrequencyForCaregiver(drug, effectiveFrequencyText, effectiveDosesPerDay, durationDays) {
+            const freq = effectiveFrequencyText || '';
+            const dpd = effectiveDosesPerDay || (drug.doseRule && drug.doseRule.dosesPerDay) || 1;
+            let text = '';
+
+            if (freq.includes('4-6') || freq.includes('เวลามีไข้')) {
+                text = 'กินทุก 4–6 ชั่วโมง เฉพาะเวลามีไข้หรือปวด (ไม่เกิน 4–5 ครั้งต่อวัน)';
+            } else if (freq.includes('STAT') || freq.toLowerCase().includes('single dose')) {
+                text = 'กินครั้งเดียว (ตามแพทย์สั่ง)';
+            } else if ((freq.includes('hs') || freq.includes('ก่อนนอน')) && dpd === 1) {
+                text = 'กินวันละ 1 ครั้ง ก่อนนอน';
+            } else if (dpd === 1) {
+                text = 'กินวันละ 1 ครั้ง (เวลาเดิมทุกวัน)';
+            } else if (dpd === 2) {
+                text = 'กินวันละ 2 ครั้ง (เช้า – เย็น)';
+            } else if (dpd === 3) {
+                text = 'กินวันละ 3 ครั้ง (เช้า – กลางวัน – เย็น)';
+            } else {
+                text = 'กินวันละ 4 ครั้ง (ทุก 6 ชั่วโมง)';
+            }
+
+            if (freq.includes('หลังอาหารทันที')) {
+                text += ' หลังอาหารทันที';
+            } else if (freq.includes('หลังอาหาร')) {
+                text += ' หลังอาหาร';
+            } else if (freq.includes('ก่อนอาหาร')) {
+                text += ' ก่อนอาหาร';
+            }
+
+            if ((drug.category === 'Antibiotics' || drug.category === 'Antivirals') && durationDays > 1) {
+                text += ` • กินติดต่อกันจนครบ ${durationDays} วัน แม้จะอาการดีขึ้นแล้ว`;
+            }
+
+            return text;
+        }
+
+        function getCaregiverDrugTips(drug, conc) {
+            const tips = [];
+            if (conc && getUnitLabel(conc) === 'mL') {
+                tips.push('เขย่าขวดให้เข้ากันก่อนตวง และใช้กระบอกฉีดยา (ไซริงค์) ตวงทุกครั้ง ห้ามใช้ช้อนแกง');
+            }
+            if (drug.id === 'paracetamol') {
+                tips.push('ห้ามให้ยาลดไข้หรือยาแก้หวัดที่มีส่วนผสมของพาราเซตามอลซ้ำซ้อนกัน');
+            } else if (drug.id === 'ibuprofen') {
+                tips.push('กินหลังอาหารทันทีเพื่อลดการระคายเคืองกระเพาะ หากสงสัยไข้เลือดออกให้หยุดยาและพบแพทย์');
+            } else if (drug.id === 'clarithromycin') {
+                tips.push('ยาน้ำหลังผสมแล้วห้ามแช่ตู้เย็น เก็บที่อุณหภูมิห้องได้ไม่เกิน 14 วัน');
+            } else if (drug.id === 'oseltamivir') {
+                tips.push('กินพร้อมอาหารช่วยลดอาการคลื่นไส้อาเจียน');
+            } else if (drug.id === 'zinc_diarrhea') {
+                tips.push('กินเสริมให้ครบ 10–14 วันเพื่อช่วยฟื้นฟูลำไส้และลดโอกาสท้องเสียซ้ำ');
+            }
+            return tips;
+        }
+
         // OPD syndrome quick bundles — 1-tap filter to high-frequency prescribing sets.
         const OPD_BUNDLES = [
             { id: 'uri', label: '🤧 หวัด / URI', drugIds: ['paracetamol', 'cetirizine', 'cpm', 'bromhexine', 'glyceryl_guaiacolate'] },
@@ -2488,6 +2610,7 @@
             const [activeBundleId, setActiveBundleId] = React.useState(null);
             const [orderBasket, setOrderBasket] = React.useState([]);
             const [basketOpen, setBasketOpen] = React.useState(false);
+            const [showCaregiverSheet, setShowCaregiverSheet] = React.useState(false);
             const [showQuickRef, setShowQuickRef] = React.useState(false);
             const weightTypoWarning = checkWeightForAgeSanity(weightKg, ageMonths);
             const maintenanceFluid = calcMaintenanceFluid(weightKg);
@@ -2544,6 +2667,7 @@
                 setSelectedDoseOptions({});
                 setOrderBasket([]);
                 setBasketOpen(false);
+                setShowCaregiverSheet(false);
                 showToast('พร้อมรับผู้ป่วยรายถัดไป');
                 requestAnimationFrame(() => {
                     if (weightInputRef.current) {
@@ -3285,6 +3409,7 @@
                                             const res = calculateDose(drug, weightKg, ageMonths, isG6PD, hasRenal, selectedConcs[drug.id], selectedDoseOptions[drug.id]);
                                             const est = estimateDispensing(res, item.durationDays);
                                             const unitLabel = getUnitLabel(res.selectedConc);
+                                            const divAlert = getUnitDivisibilityAlert(res.selectedConc, res.calculatedMl, res.calculatedMlMax);
 
                                             return (
                                                 <div key={drug.id} className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
@@ -3296,6 +3421,11 @@
                                                                 {res.calculatedMg > 0 && ` (${formatRange(res.calculatedMg, res.calculatedMgMax)} ${drug.doseUnitLabel || 'mg'})`}
                                                                 <span className="text-textMuted font-medium"> · {res.selectedConc.label.split(' (')[0]}</span>
                                                             </p>
+                                                            {divAlert && divAlert.level === 'impractical' && (
+                                                                <p className="text-[10px] font-bold text-amber-700 mt-0.5">
+                                                                    ⚠️ {divAlert.detail}
+                                                                </p>
+                                                            )}
                                                         </div>
                                                         <button
                                                             type="button"
@@ -3333,13 +3463,20 @@
                                         })}
                                     </div>
 
-                                    <div className="p-3 border-t border-slate-100 bg-white">
+                                    <div className="p-3 border-t border-slate-100 bg-white grid grid-cols-2 gap-2">
                                         <button
                                             type="button"
                                             onClick={handleCopyAllToEMR}
-                                            className="press w-full py-2.5 rounded-2xl bg-brandBlue hover:bg-brandBlueHover text-white text-xs font-extrabold shadow-sm transition-colors"
+                                            className="press py-2.5 px-2 rounded-2xl bg-brandBlue hover:bg-brandBlueHover text-white text-xs font-extrabold shadow-sm transition-colors"
                                         >
-                                            📋 Copy All to EMR ({orderBasket.length} รายการ)
+                                            📋 Copy All to EMR
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => { setBasketOpen(false); setShowCaregiverSheet(true); }}
+                                            className="press py-2.5 px-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition-colors"
+                                        >
+                                            👨‍👩‍👧 ใบป้อนยาผู้ปกครอง
                                         </button>
                                     </div>
                                 </div>
@@ -3375,6 +3512,20 @@
 
                     {showFactCheck && (
                         <FactCheckPage onClose={() => setShowFactCheck(false)} />
+                    )}
+
+                    {showCaregiverSheet && orderBasket.length > 0 && (
+                        <CaregiverSheetModal
+                            orderBasket={orderBasket}
+                            weightKg={weightKg}
+                            ageMonths={ageMonths}
+                            isG6PD={isG6PD}
+                            hasRenal={hasRenal}
+                            selectedConcs={selectedConcs}
+                            selectedDoseOptions={selectedDoseOptions}
+                            onClose={() => setShowCaregiverSheet(false)}
+                            onCopyToast={showToast}
+                        />
                     )}
 
                     {/* Legal Medical Disclaimer Footer (split-pane shows the compact version in the sidebar) */}
@@ -3648,6 +3799,8 @@
                                                     const isExactOneUnit = (unitLabel === 'เม็ด' || unitLabel === 'ซอง')
                                                         && pr.calculatedMl === 1
                                                         && (!pr.calculatedMlMax || pr.calculatedMlMax === 1);
+                                                    const divAlert = getUnitDivisibilityAlert(conc, pr.calculatedMl, pr.calculatedMlMax);
+                                                    const isImpractical = divAlert && divAlert.level === 'impractical';
                                                     const rowCopied = copiedConcId === conc.id;
 
                                                     return (
@@ -3657,7 +3810,9 @@
                                                             className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border transition-colors cursor-pointer ${
                                                                 isSelected
                                                                     ? 'border-brandBlue/50 bg-blue-50/50 ring-1 ring-brandBlue/20'
-                                                                    : 'border-slate-200/80 bg-slate-50/70 hover:border-brandBlue/30'
+                                                                    : isImpractical
+                                                                        ? 'opacity-75 bg-amber-50/50 border-amber-200/80 hover:border-amber-300'
+                                                                        : 'border-slate-200/80 bg-slate-50/70 hover:border-brandBlue/30'
                                                             }`}
                                                         >
                                                             <div className="min-w-0 flex items-center gap-1.5">
@@ -3669,6 +3824,15 @@
                                                                         {isExactOneUnit && (
                                                                             <span className="px-1.5 py-0.2 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold shrink-0">
                                                                                 พอดี 1 {unitLabel}
+                                                                            </span>
+                                                                        )}
+                                                                        {divAlert && (
+                                                                            <span className={`px-1.5 py-0.2 rounded-full border text-[9px] font-extrabold shrink-0 ${
+                                                                                isImpractical
+                                                                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                                                                    : 'bg-blue-50 text-brandBlue border-blue-200'
+                                                                            }`}>
+                                                                                {divAlert.badge}
                                                                             </span>
                                                                         )}
                                                                     </div>
@@ -4076,6 +4240,152 @@
             );
         }
 
+        function CaregiverSheetModal({ orderBasket, weightKg, ageMonths, isG6PD, hasRenal, selectedConcs, selectedDoseOptions, onClose, onCopyToast }) {
+            useOverlayDismiss(onClose);
+
+            const ageText = (ageMonths === null || ageMonths === undefined || isNaN(ageMonths))
+                ? 'ไม่ระบุอายุ'
+                : ageMonths >= 12
+                    ? `${Math.floor(ageMonths / 12)} ปี${ageMonths % 12 ? ` ${ageMonths % 12} เดือน` : ''}`
+                    : `${ageMonths} เดือน`;
+
+            const entries = orderBasket.map(item => {
+                const drug = MASTER_DRUGS.find(d => d.id === item.drugId);
+                if (!drug) return null;
+                const res = calculateDose(drug, weightKg, ageMonths, isG6PD, hasRenal, selectedConcs[drug.id], selectedDoseOptions[drug.id]);
+                const est = estimateDispensing(res, item.durationDays);
+                const unitLabel = getUnitLabel(res.selectedConc);
+                const doseStr = res.calculatedMlMax && res.calculatedMlMax !== res.calculatedMl
+                    ? `${formatSafeDoseNumber(res.calculatedMl)} – ${formatSafeDoseNumber(res.calculatedMlMax)}`
+                    : formatSafeDoseNumber(res.calculatedMl);
+                const schedule = translateFrequencyForCaregiver(drug, res.effectiveFrequencyText, res.effectiveDosesPerDay, item.durationDays);
+                const tips = getCaregiverDrugTips(drug, res.selectedConc);
+                return { drug, item, res, est, unitLabel, doseStr, schedule, tips };
+            }).filter(Boolean);
+
+            const handleCopyForLine = () => {
+                const lines = [
+                    `💊 ใบสรุปวิธีป้อนยาสำหรับผู้ปกครอง`,
+                    `น้ำหนัก ${weightKg} kg · อายุ ${ageText}`,
+                    ``,
+                ];
+                entries.forEach((e, idx) => {
+                    const unitDisplay = e.unitLabel === 'mL' ? 'mL (ซีซี)' : e.unitLabel;
+                    lines.push(`${idx + 1}. ${e.drug.genericNameTh} (${e.drug.genericNameEn})`);
+                    lines.push(`   • กินครั้งละ ${e.doseStr} ${unitDisplay}`);
+                    lines.push(`   • ${e.schedule}`);
+                    if (e.est.label && e.est.label !== '—') {
+                        lines.push(`   • ปริมาณรวม: ${e.est.label}`);
+                    }
+                    e.tips.forEach(t => lines.push(`   • 💡 ${t}`));
+                    lines.push('');
+                });
+                lines.push('⚠️ อาการอันตรายที่ต้องรีบพามาพบแพทย์ทันที:');
+                lines.push('• ซึมลง ปลุกตื่นยาก หรือร้องกวนไม่หยุด');
+                lines.push('• หายใจหอบเหนื่อย ชายโครงบุ๋ม หรือปากเขียว');
+                lines.push('• อาเจียนพุ่ง กินน้ำไม่ได้ หรือปัสสาวะออกน้อยมาก');
+                lines.push('• ชักเกร็ง หรือมีผื่นลมพิษ ปากบวม หายใจมีเสียงวี้ดหลังกินยา');
+
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(lines.join('\n')).catch(() => {});
+                }
+                if (onCopyToast) onCopyToast('คัดลอกคำแนะนำสำหรับผู้ปกครองแล้ว');
+            };
+
+            return (
+                <div
+                    onClick={onClose}
+                    className="animate-backdrop-in fixed inset-0 z-50 bg-textCharcoal/60 backdrop-blur-sm flex items-center justify-center p-4"
+                >
+                    <div
+                        id="caregiver-print-sheet"
+                        onClick={(e) => e.stopPropagation()}
+                        className="animate-panel-in bg-white rounded-3xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 soft-glow border border-slate-100 space-y-4"
+                    >
+                        <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+                            <div>
+                                <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">CAREGIVER MEDICATION GUIDE</p>
+                                <h2 className="text-xl font-extrabold text-textCharcoal mt-0.5">
+                                    👨‍👩‍👧 ใบสรุปวิธีป้อนยาสำหรับผู้ปกครอง
+                                </h2>
+                                <p className="text-xs font-bold text-textMuted mt-1">
+                                    น้ำหนัก {weightKg} kg · อายุ {ageText}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                className="print:hidden press w-8 h-8 shrink-0 rounded-full bg-slate-100 text-textMuted font-bold hover:bg-slate-200 text-sm"
+                                aria-label="ปิด"
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        <div className="space-y-3">
+                            {entries.map((e, idx) => (
+                                <div key={e.drug.id} className="p-4 rounded-2xl bg-bgWarm border border-slate-200/80 space-y-1.5">
+                                    <div className="flex items-baseline justify-between gap-2 flex-wrap">
+                                        <h3 className="text-sm font-extrabold text-textCharcoal">
+                                            {idx + 1}. {e.drug.genericNameTh}
+                                        </h3>
+                                        <span className="text-[11px] font-semibold text-textMuted">{e.drug.genericNameEn}</span>
+                                    </div>
+                                    <p className="text-base font-black text-brandBlue">
+                                        กินครั้งละ {e.doseStr} {e.unitLabel === 'mL' ? 'mL (ซีซี)' : e.unitLabel}
+                                    </p>
+                                    <p className="text-xs font-bold text-textCharcoal">
+                                        🗓️ {e.schedule}
+                                    </p>
+                                    {e.est.label && e.est.label !== '—' && (
+                                        <p className="text-[11px] font-semibold text-emerald-700">
+                                            📦 ปริมาณยาที่ได้รับ: {e.est.label} ({e.item.durationDays === 1 ? '1 วัน' : `${e.item.durationDays} วัน`})
+                                        </p>
+                                    )}
+                                    {e.tips.length > 0 && (
+                                        <ul className="pt-1 space-y-0.5 text-[11px] text-slate-600 font-medium">
+                                            {e.tips.map((tip, i) => (
+                                                <li key={i}>• {tip}</li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+
+                        <div className="p-4 rounded-2xl bg-redBg border-2 border-redFlag/40 space-y-1.5">
+                            <h4 className="text-xs font-extrabold text-redFlag">
+                                ⚠️ อาการอันตรายที่ต้องรีบพามาพบแพทย์ทันที
+                            </h4>
+                            <ul className="text-xs text-textCharcoal font-medium space-y-1">
+                                <li>• ซึมลง ปลุกตื่นยาก หรือร้องกวนไม่หยุด</li>
+                                <li>• หายใจหอบเหนื่อย ชายโครงบุ๋ม หรือริมฝีปากเขียว</li>
+                                <li>• อาเจียนพุ่ง กินน้ำไม่ได้เลย หรือปัสสาวะออกน้อยมาก</li>
+                                <li>• ชักเกร็ง หรือมีผื่นลมพิษ ปากบวม หน้าบวมหลังกินยา</li>
+                            </ul>
+                        </div>
+
+                        <div className="print:hidden pt-2 border-t border-slate-100 grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                onClick={handleCopyForLine}
+                                className="press py-2.5 px-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition-colors"
+                            >
+                                💬 คัดลอกส่ง LINE
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => window.print()}
+                                className="press py-2.5 px-3 rounded-2xl bg-brandBlue hover:bg-brandBlueHover text-white text-xs font-extrabold shadow-sm transition-colors"
+                            >
+                                🖨️ พิมพ์ใบป้อนยา
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
         function SyringeVisualGuide({ calculatedMl, calculatedMlMax, frequencyText }) {
             const targetMax = (calculatedMlMax && calculatedMlMax > calculatedMl) ? calculatedMlMax : calculatedMl;
             const capacity = targetMax <= 1 ? 1 : targetMax <= 3 ? 3 : targetMax <= 5 ? 5 : 10;
@@ -4164,6 +4474,7 @@
                     isMaxCapReached, hasRedFlag, alertMessages, bandDesc, noDose } = result;
             const unitLabel = getUnitLabel(selectedConc);
             const doseUnit = drug.doseUnitLabel || 'mg';
+            const divAlert = getUnitDivisibilityAlert(selectedConc, calculatedMl, calculatedMlMax);
             useOverlayDismiss(onClose);
 
             return (
@@ -4280,6 +4591,13 @@
                                     </div>
                                 )}
                             </div>
+
+                            {/* Fractional Capsule/Tablet Warning */}
+                            {!noDose && !hasRedFlag && divAlert && divAlert.level === 'impractical' && (
+                                <div className="p-3 rounded-2xl bg-amberBg border border-amberWarning/60 text-amber-800 text-xs font-bold">
+                                    ⚠️ {divAlert.detail}
+                                </div>
+                            )}
 
                             {/* Caregiver Oral Syringe Visual Bar */}
                             {!noDose && !hasRedFlag && unitLabel === 'mL' && calculatedMl > 0 && (
