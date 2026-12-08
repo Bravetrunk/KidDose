@@ -2360,6 +2360,39 @@
             };
         }
 
+        // Wide plausibility bounds to catch accidental 10x decimal typos (advisory only, never blocks).
+        function checkWeightForAgeSanity(weightKg, ageMonths) {
+            if (!weightKg || weightKg <= 0 || ageMonths === null || ageMonths === undefined || isNaN(ageMonths)) return false;
+            if (ageMonths < 1) return weightKg < 1.5 || weightKg > 7;
+            if (ageMonths < 12) return weightKg < 2.5 || weightKg > 15;
+            if (ageMonths < 36) return weightKg < 6 || weightKg > 25;
+            if (ageMonths < 72) return weightKg < 9 || weightKg > 40;
+            if (ageMonths < 144) return weightKg < 13 || weightKg > 75;
+            return weightKg < 22;
+        }
+
+        // Holliday-Segar maintenance IV fluid (4-2-1 / 100-50-20 rule, capped at 2400 mL/day).
+        function calcMaintenanceFluid(weightKg) {
+            if (!weightKg || weightKg <= 0) return { mlPerDay: 0, mlPerHour: 0 };
+            let raw = 0;
+            if (weightKg <= 10) raw = weightKg * 100;
+            else if (weightKg <= 20) raw = 1000 + (weightKg - 10) * 50;
+            else raw = 1500 + (weightKg - 20) * 20;
+            const mlPerDay = Math.min(2400, Math.round(raw));
+            const mlPerHour = parseFloat((mlPerDay / 24).toFixed(1));
+            return { mlPerDay, mlPerHour };
+        }
+
+        function getNormalVitals(ageMonths) {
+            if (ageMonths === null || ageMonths === undefined || isNaN(ageMonths)) return null;
+            if (ageMonths < 1) return { stage: 'Neonate (< 1 ด.)', hr: '100–160 bpm', rr: '30–60 /min', sbp: '60–80 mmHg' };
+            if (ageMonths < 12) return { stage: 'Infant (1–11 ด.)', hr: '100–160 bpm', rr: '30–50 /min', sbp: '70–95 mmHg' };
+            if (ageMonths < 36) return { stage: 'Toddler (1–3 ปี)', hr: '90–140 bpm', rr: '24–40 /min', sbp: '80–105 mmHg' };
+            if (ageMonths < 72) return { stage: 'Preschool (3–5 ปี)', hr: '80–120 bpm', rr: '20–30 /min', sbp: '85–110 mmHg' };
+            if (ageMonths < 144) return { stage: 'School (6–11 ปี)', hr: '70–110 bpm', rr: '18–25 /min', sbp: '90–115 mmHg' };
+            return { stage: 'Adolescent (≥ 12 ปี)', hr: '60–100 bpm', rr: '12–20 /min', sbp: '100–120 mmHg' };
+        }
+
         // Derives device & orientation profile so split-pane, sticky bar, and grid columns adapt
         // to phones, tablets, and narrow side-by-side EMR windows rather than width alone.
         function useViewportProfile() {
@@ -2449,6 +2482,10 @@
             const [activeBundleId, setActiveBundleId] = React.useState(null);
             const [orderBasket, setOrderBasket] = React.useState([]);
             const [basketOpen, setBasketOpen] = React.useState(false);
+            const [showQuickRef, setShowQuickRef] = React.useState(false);
+            const weightTypoWarning = checkWeightForAgeSanity(weightKg, ageMonths);
+            const maintenanceFluid = calcMaintenanceFluid(weightKg);
+            const normalVitals = getNormalVitals(ageMonths);
 
             // Detail Modal State
             const [modalResult, setModalResult] = React.useState(null);
@@ -2936,6 +2973,62 @@
                                         </button>
                                     </div>
                                 </div>
+                            </div>
+
+                            {/* Weight-for-Age Typo Sanity Alert (non-blocking) */}
+                            {weightTypoWarning && (
+                                <div className={`${viewport.useSplitPane ? '' : 'md:col-span-12'} p-2.5 rounded-2xl bg-amberBg border border-amberWarning/60 text-amber-800 text-[11px] font-bold leading-snug`}>
+                                    ⚠️ น้ำหนัก ({weightKg} kg) ดูไม่สอดคล้องกับอายุ ({ageMonths} เดือน) — โปรดตรวจสอบจุดทศนิยมอีกครั้ง
+                                </div>
+                            )}
+
+                            {/* Collapsible Pediatric Quick-Ref Strip (Vitals & IV Fluid) */}
+                            <div className={`${viewport.useSplitPane ? '' : 'md:col-span-12'} pt-1 border-t border-slate-100`}>
+                                <button
+                                    type="button"
+                                    aria-expanded={showQuickRef}
+                                    onClick={() => setShowQuickRef(!showQuickRef)}
+                                    className="press w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 hover:bg-blue-50/60 border border-slate-200/80 text-xs font-bold text-textCharcoal transition-colors"
+                                >
+                                    <span>📊 Quick-Ref: Normal Vitals &amp; IV Fluid</span>
+                                    <span className="text-[10px] text-textMuted">{showQuickRef ? 'ซ่อน ▲' : 'แสดง ▼'}</span>
+                                </button>
+                                {showQuickRef && (
+                                    <div className="mt-2 p-3 rounded-2xl bg-bgWarm border border-slate-200/80 space-y-2.5 text-[11px]">
+                                        <div>
+                                            <p className="font-extrabold text-brandBlue">💧 Holliday-Segar Maintenance IV Fluid</p>
+                                            <p className="font-bold text-textCharcoal mt-0.5">
+                                                {maintenanceFluid.mlPerDay} mL/day ({maintenanceFluid.mlPerHour} mL/hr)
+                                            </p>
+                                            <p className="text-[10px] text-textMuted font-medium mt-0.5">
+                                                ORS (Mild–Mod dehydration): 50–100 mL/kg ใน 4 ชม.{weightKg > 0 ? ` (${Math.round(weightKg * 50)}–${Math.round(weightKg * 100)} mL)` : ''}
+                                            </p>
+                                        </div>
+                                        <div className="pt-2 border-t border-slate-200/70">
+                                            <p className="font-extrabold text-textCharcoal">
+                                                🫀 Expected Normal Vitals {normalVitals ? `(${normalVitals.stage})` : ''}
+                                            </p>
+                                            {normalVitals ? (
+                                                <div className="grid grid-cols-3 gap-1.5 mt-1 text-[10px] font-bold">
+                                                    <div className="bg-white px-2 py-1 rounded-lg border border-slate-200/70">
+                                                        <span className="text-textMuted block">HR</span>
+                                                        {normalVitals.hr}
+                                                    </div>
+                                                    <div className="bg-white px-2 py-1 rounded-lg border border-slate-200/70">
+                                                        <span className="text-textMuted block">RR</span>
+                                                        {normalVitals.rr}
+                                                    </div>
+                                                    <div className="bg-white px-2 py-1 rounded-lg border border-slate-200/70">
+                                                        <span className="text-textMuted block">SBP</span>
+                                                        {normalVitals.sbp}
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <p className="text-[10px] text-amber-700 font-semibold mt-0.5">โปรดระบุอายุเพื่อแสดงค่า Vitals ปกติ</p>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
 
                         </div>
@@ -3876,9 +3969,91 @@
             );
         }
 
+        function SyringeVisualGuide({ calculatedMl, calculatedMlMax, frequencyText }) {
+            const targetMax = (calculatedMlMax && calculatedMlMax > calculatedMl) ? calculatedMlMax : calculatedMl;
+            const capacity = targetMax <= 1 ? 1 : targetMax <= 3 ? 3 : targetMax <= 5 ? 5 : 10;
+            const isMultiDraw = targetMax > 10;
+            const fullDraws = Math.floor(calculatedMl / 10);
+            const remainder = parseFloat((calculatedMl % 10).toFixed(1));
+            const doseText = formatRange(calculatedMl, calculatedMlMax);
+
+            const fillMl = isMultiDraw ? (remainder > 0 ? remainder : 10) : calculatedMl;
+            const fillPct = Math.min(100, Math.max(0, (fillMl / capacity) * 100));
+            const maxPct = (!isMultiDraw && calculatedMlMax && calculatedMlMax > calculatedMl)
+                ? Math.min(100, (calculatedMlMax / capacity) * 100)
+                : fillPct;
+
+            const tickCount = capacity <= 1 ? 10 : capacity <= 3 ? 6 : capacity <= 5 ? 5 : 10;
+            const ticks = Array.from({ length: tickCount + 1 }, (_, i) => {
+                const val = parseFloat(((i / tickCount) * capacity).toFixed(1));
+                return { val, pct: (i / tickCount) * 100 };
+            });
+
+            return (
+                <div className="bg-blue-50/70 p-4 rounded-2xl border border-brandBlue/25 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-xs font-bold text-brandBlue uppercase tracking-wider">
+                            💉 ภาพขีดไซริงค์สำหรับผู้ปกครอง (Caregiver Guide)
+                        </h4>
+                        <span className="px-2 py-0.5 rounded-full bg-white text-brandBlue border border-brandBlue/20 text-[10px] font-extrabold shrink-0">
+                            ไซริงค์ {capacity} mL
+                        </span>
+                    </div>
+
+                    {isMultiDraw && (
+                        <p className="text-xs font-bold text-amber-800 bg-amberBg border border-amberWarning/50 px-2.5 py-1.5 rounded-xl">
+                            ตวงด้วยไซริงค์ 10 mL จำนวน {fullDraws} ครั้ง{remainder > 0 ? ` + ส่วนที่เหลือ ${remainder} mL` : ''}
+                        </p>
+                    )}
+
+                    {/* Calibrated Syringe Barrel */}
+                    <div className="bg-white p-3 rounded-xl border border-slate-200">
+                        <div className="flex items-center justify-between text-xs font-extrabold text-brandBlue mb-1.5">
+                            <span>ดึงยาถึงขีด {doseText} mL</span>
+                            {isMultiDraw && <span className="text-[10px] text-textMuted">(ภาพแสดงส่วนที่เหลือ {fillMl} mL)</span>}
+                        </div>
+                        <div className="relative h-8 rounded-lg bg-slate-100 border-2 border-slate-300 overflow-hidden">
+                            {maxPct > fillPct && (
+                                <div
+                                    className="absolute inset-y-0 left-0 bg-brandBlue/25 transition-all duration-300"
+                                    style={{ width: `${maxPct}%` }}
+                                ></div>
+                            )}
+                            <div
+                                className="absolute inset-y-0 left-0 bg-brandBlue/80 transition-all duration-300 border-r-2 border-brandBlueHover"
+                                style={{ width: `${fillPct}%` }}
+                            ></div>
+                            {ticks.map((t, idx) => (
+                                <div
+                                    key={idx}
+                                    className="absolute top-0 bottom-0 border-l border-slate-400/50 pointer-events-none"
+                                    style={{ left: `${t.pct}%` }}
+                                ></div>
+                            ))}
+                        </div>
+                        <div className="relative h-4 mt-1">
+                            {ticks.filter((_, i) => i === 0 || i === tickCount || i % 2 === 0).map((t, idx) => (
+                                <span
+                                    key={idx}
+                                    className="absolute -translate-x-1/2 text-[9px] font-bold text-textMuted"
+                                    style={{ left: `${t.pct}%` }}
+                                >
+                                    {t.val}
+                                </span>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="bg-white/90 px-3 py-2 rounded-xl border border-brandBlue/15 text-xs font-bold text-textCharcoal">
+                        กินครั้งละ <span className="text-brandBlue">{doseText} mL (ซีซี)</span> • {frequencyText}
+                    </div>
+                </div>
+            );
+        }
+
         function ClinicalDetailModal({ result, weightKg, ageMonths, onClose }) {
             const { drug, calculatedMg, calculatedMgMax, calculatedMl, calculatedMlMax, selectedConc,
-                    selectedDoseOption, effectiveStdMgKg, effectiveMaxSingleDoseMg, weightBandInfo,
+                    selectedDoseOption, effectiveStdMgKg, effectiveMaxSingleDoseMg, effectiveFrequencyText, weightBandInfo,
                     isMaxCapReached, hasRedFlag, alertMessages, bandDesc, noDose } = result;
             const unitLabel = getUnitLabel(selectedConc);
             const doseUnit = drug.doseUnitLabel || 'mg';
@@ -3998,6 +4173,15 @@
                                     </div>
                                 )}
                             </div>
+
+                            {/* Caregiver Oral Syringe Visual Bar */}
+                            {!noDose && !hasRedFlag && unitLabel === 'mL' && calculatedMl > 0 && (
+                                <SyringeVisualGuide
+                                    calculatedMl={calculatedMl}
+                                    calculatedMlMax={calculatedMlMax}
+                                    frequencyText={effectiveFrequencyText || drug.doseRule.frequencyText}
+                                />
+                            )}
 
                             {/* Safety & Contraindications */}
                             <div>
