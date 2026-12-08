@@ -1689,6 +1689,60 @@
             return 'mL';
         }
 
+        // OPD syndrome quick bundles — 1-tap filter to high-frequency prescribing sets.
+        const OPD_BUNDLES = [
+            { id: 'uri', label: '🤧 หวัด / URI', drugIds: ['paracetamol', 'cetirizine', 'cpm', 'bromhexine', 'glyceryl_guaiacolate'] },
+            { id: 'flu', label: '🤒 ไข้หวัดใหญ่ (Flu)', drugIds: ['oseltamivir', 'paracetamol', 'ibuprofen', 'ondansetron'] },
+            { id: 'age', label: '🤢 ท้องเสีย (AGE)', drugIds: ['ondansetron', 'zinc_diarrhea', 'domperidone', 'kaopectin'] },
+            { id: 'aom', label: '👂 AOM / ทอนซิล', drugIds: ['amoxicillin', 'augmentin', 'paracetamol', 'ibuprofen'] },
+            { id: 'croup', label: '🫁 Croup / หอบ', drugIds: ['dexamethasone_croup', 'prednisolone', 'salbutamol', 'montelukast'] },
+        ];
+
+        function getDefaultDuration(drug) {
+            if (drug.id === 'zinc_diarrhea') return 10;
+            if (
+                drug.id === 'dexamethasone_croup' ||
+                drug.id === 'albendazole' ||
+                (drug.doseRule && drug.doseRule.frequencyText && drug.doseRule.frequencyText.toLowerCase().includes('single dose'))
+            ) {
+                return 1;
+            }
+            if (drug.category === 'Antibiotics' || drug.category === 'Antivirals') return 5;
+            return 3;
+        }
+
+        function estimateDispensing(result, durationDays) {
+            if (!result || result.noDose || result.calculatedMl <= 0) {
+                return { unitLabel: 'mL', totalMl: 0, bottleSize: 60, bottles: 0, totalUnits: 0, label: '—', emrTag: '' };
+            }
+            const { calculatedMl, calculatedMlMax, selectedConc, effectiveDosesPerDay, drug } = result;
+            const unitLabel = getUnitLabel(selectedConc);
+            const dosesPerDay = effectiveDosesPerDay || drug.doseRule.dosesPerDay || 1;
+            const doseAmount = (calculatedMlMax && calculatedMlMax > calculatedMl) ? calculatedMlMax : calculatedMl;
+
+            if (unitLabel === 'mL') {
+                const totalMl = Math.round(doseAmount * dosesPerDay * durationDays * 10) / 10;
+                const bottleSize = selectedConc.bottleVolumeMl || 60;
+                const bottles = Math.max(1, Math.ceil(totalMl / bottleSize));
+                return {
+                    unitLabel,
+                    totalMl,
+                    bottleSize,
+                    bottles,
+                    label: `${totalMl} mL → ${bottles} ขวด (${bottleSize} mL)`,
+                    emrTag: `Total ${totalMl} mL -> #${bottles} bottle${bottles > 1 ? 's' : ''} (${bottleSize} mL)`,
+                };
+            }
+
+            const totalUnits = Math.max(1, Math.ceil(doseAmount * dosesPerDay * durationDays));
+            return {
+                unitLabel,
+                totalUnits,
+                label: `รวม ${totalUnits} ${unitLabel}`,
+                emrTag: `Total #${totalUnits} ${unitLabel}`,
+            };
+        }
+
         // Renders "5 – 15" for a range, or just "5" when both ends match
         function formatRange(min, max) {
             return (max !== null && max !== undefined && max !== min) ? `${min} – ${max}` : `${min}`;
@@ -2391,6 +2445,10 @@
             const [selectedConcs, setSelectedConcs] = React.useState({});
             // Selected Indication Dose Option override (drugId -> optionId)
             const [selectedDoseOptions, setSelectedDoseOptions] = React.useState({});
+            // OPD Bundle filter & Multi-Drug Order Basket
+            const [activeBundleId, setActiveBundleId] = React.useState(null);
+            const [orderBasket, setOrderBasket] = React.useState([]);
+            const [basketOpen, setBasketOpen] = React.useState(false);
 
             // Detail Modal State
             const [modalResult, setModalResult] = React.useState(null);
@@ -2438,8 +2496,11 @@
                 setIsG6PD(false);
                 setHasRenal(false);
                 setSearchQuery('');
+                setActiveBundleId(null);
                 setSelectedConcs({});
                 setSelectedDoseOptions({});
+                setOrderBasket([]);
+                setBasketOpen(false);
                 showToast('พร้อมรับผู้ป่วยรายถัดไป');
                 requestAnimationFrame(() => {
                     if (weightInputRef.current) {
@@ -2447,6 +2508,47 @@
                         weightInputRef.current.select();
                     }
                 });
+            };
+
+            const handleToggleOrder = (drug) => {
+                setOrderBasket(prev => {
+                    const exists = prev.some(item => item.drugId === drug.id);
+                    if (exists) return prev.filter(item => item.drugId !== drug.id);
+                    return [...prev, { drugId: drug.id, durationDays: getDefaultDuration(drug) }];
+                });
+            };
+
+            const handleOrderDurationChange = (drugId, durationDays) => {
+                setOrderBasket(prev => prev.map(item =>
+                    item.drugId === drugId ? { ...item, durationDays } : item
+                ));
+            };
+
+            const handleCopyAllToEMR = () => {
+                if (orderBasket.length === 0) return;
+                const ageStr = (ageMonths === null || ageMonths === undefined || isNaN(ageMonths))
+                    ? 'Unknown age'
+                    : `${ageMonths} mo (${(ageMonths / 12).toFixed(1)} yr)`;
+                const header = `[KidDose Rx | Wt: ${weightKg} kg | Age: ${ageStr}]`;
+                const lines = orderBasket.map((item, idx) => {
+                    const drug = MASTER_DRUGS.find(d => d.id === item.drugId);
+                    if (!drug) return null;
+                    const res = calculateDose(drug, weightKg, ageMonths, isG6PD, hasRenal, selectedConcs[drug.id], selectedDoseOptions[drug.id]);
+                    const est = estimateDispensing(res, item.durationDays);
+                    const prepLabel = res.selectedConc.label.split(' (')[0];
+                    const unitLabel = getUnitLabel(res.selectedConc);
+                    const volText = formatRange(res.calculatedMl, res.calculatedMlMax);
+                    const mgText = res.calculatedMg > 0 ? ` (${formatRange(res.calculatedMg, res.calculatedMgMax)} ${drug.doseUnitLabel || 'mg'})` : '';
+                    const freq = (res.effectiveFrequencyText || '').split(' (')[0];
+                    const durText = item.durationDays === 1 ? 'STAT / 1 day' : `x ${item.durationDays} days`;
+                    return `${idx + 1}. ${drug.genericNameEn} (${prepLabel}) — ${volText} ${unitLabel}${mgText} ${freq} ${durText}${est.emrTag ? ` [${est.emrTag}]` : ''}`;
+                }).filter(Boolean);
+
+                const fullText = [header, ...lines].join('\n');
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(fullText).catch(() => {});
+                }
+                showToast('คัดลอกรายการสั่งยาทั้งหมดแล้ว');
             };
 
             // Global Keyboard-First Shortcuts (w: Weight, a: Age, /: Search, Escape: Clear Search)
@@ -2515,16 +2617,19 @@
             // search filters within each group, and empty groups (including their
             // sticky headers) are dropped entirely rather than shown blank.
             const categories = ['OPD Common', 'Antibiotics', 'Antivirals', 'ER / Resuscitation', 'Asthma / Respiratory', 'GI / Digestive', 'Vitamins / Supplements', 'Neuro / Seizure', 'Favorites'];
+            const activeBundle = activeBundleId ? OPD_BUNDLES.find(b => b.id === activeBundleId) : null;
 
             const groupedDrugs = categories
                 .map(cat => {
                     const drugs = MASTER_DRUGS.filter(drug => {
+                        if (activeBundle && !activeBundle.drugIds.includes(drug.id)) return false;
+
                         const matchesSearch = drug.genericNameEn.toLowerCase().includes(searchQuery.toLowerCase()) ||
                                               drug.genericNameTh.toLowerCase().includes(searchQuery.toLowerCase());
                         if (!matchesSearch) return false;
 
                         if (cat === 'Favorites') {
-                            return pinnedDrugIds.includes(drug.id);
+                            return !activeBundle && pinnedDrugIds.includes(drug.id);
                         }
                         return drug.category === cat;
                     });
@@ -2879,7 +2984,7 @@
                     <div className={viewport.useSplitPane ? 'flex-1 min-h-0 flex flex-col' : ''}>
 
                         {/* Search Input + View Density toggle */}
-                        <div className={`flex items-center gap-2 ${viewport.isShortLandscape ? 'mb-2.5' : 'mb-4'} ${viewport.useSplitPane ? 'shrink-0' : ''}`}>
+                        <div className={`flex items-center gap-2 ${viewport.isShortLandscape ? 'mb-2' : 'mb-2.5'} ${viewport.useSplitPane ? 'shrink-0' : ''}`}>
                             <div className="relative flex-1">
                                 <input
                                     ref={searchInputRef}
@@ -2926,6 +3031,48 @@
                             </div>
                         </div>
 
+                        {/* OPD Quick Bundles */}
+                        <div className={`flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1 ${viewport.isShortLandscape ? 'mb-2' : 'mb-3'} ${viewport.useSplitPane ? 'shrink-0' : ''}`}>
+                            <button
+                                type="button"
+                                onClick={() => setActiveBundleId(null)}
+                                className={`press px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors ${
+                                    !activeBundleId
+                                        ? 'bg-brandBlue text-white shadow-sm'
+                                        : 'bg-slate-100 text-textCharcoal hover:bg-slate-200'
+                                }`}
+                            >
+                                ทั้งหมด
+                            </button>
+                            {OPD_BUNDLES.map(bundle => {
+                                const isActive = activeBundleId === bundle.id;
+                                return (
+                                    <button
+                                        key={bundle.id}
+                                        type="button"
+                                        onClick={() => setActiveBundleId(isActive ? null : bundle.id)}
+                                        className={`press px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors ${
+                                            isActive
+                                                ? 'bg-brandBlue text-white shadow-sm'
+                                                : 'bg-white border border-slate-200 text-textCharcoal hover:border-brandBlue/40 hover:bg-blue-50/50'
+                                        }`}
+                                    >
+                                        {bundle.label}
+                                    </button>
+                                );
+                            })}
+                            {activeBundle && (
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveBundleId(null)}
+                                    title="ล้างตัวกรองชุดโรค"
+                                    className="press px-2 py-1.5 rounded-full text-[11px] font-bold bg-blue-50 text-brandBlue border border-brandBlue/20 whitespace-nowrap hover:bg-blue-100"
+                                >
+                                    ✕ ล้าง
+                                </button>
+                            )}
+                        </div>
+
                     {/* Scroll lives on this wrapper — a height-constrained grid would compress its own rows */}
                     <div className={viewport.useSplitPane ? 'flex-1 min-h-0 overflow-y-auto pr-1' : ''}>
                     {/* Drug Cards List — grouped by category, one sticky header per section */}
@@ -2960,6 +3107,7 @@
                                             const overrideDoseOptionId = selectedDoseOptions[drug.id];
                                             const result = calculateDose(drug, weightKg, ageMonths, isG6PD, hasRenal, overrideConcId, overrideDoseOptionId);
                                             const isPinned = pinnedDrugIds.includes(drug.id);
+                                            const isInOrder = orderBasket.some(item => item.drugId === drug.id);
 
                                             return (
                                                 <DrugResultCard
@@ -2967,10 +3115,12 @@
                                                     index={idx}
                                                     result={result}
                                                     isPinned={isPinned}
+                                                    isInOrder={isInOrder}
                                                     isCompact={isCompactView}
                                                     onTogglePin={(e) => handleTogglePin(e, drug.id)}
                                                     onConcChange={(concId) => handleConcChange(drug.id, concId)}
                                                     onDoseOptionChange={(optId) => handleDoseOptionChange(drug.id, optId)}
+                                                    onToggleOrder={() => handleToggleOrder(drug)}
                                                     onOpenDetail={() => setModalResult(result)}
                                                     onCopyToast={showToast}
                                                 />
@@ -2985,15 +3135,124 @@
                     </div>
 
                     {}
-                    {/* Back to Top FAB — appears once the first category has scrolled out of view */}
+                    {/* Back to Top FAB — shifts up when Order Basket pill is visible */}
                     {showBackToTop && (
                         <button
                             onClick={() => scrollToSection(groupedDrugs[0] ? groupedDrugs[0].cat : categories[0])}
                             aria-label="กลับไปด้านบน"
-                            className="press fixed bottom-6 right-6 z-40 w-12 h-12 rounded-full bg-brandBlue text-white shadow-lg flex items-center justify-center text-xl font-bold hover:bg-brandBlueHover transition-colors soft-glow"
+                            className={`press fixed ${orderBasket.length > 0 ? 'bottom-20' : 'bottom-6'} right-6 z-40 w-12 h-12 rounded-full bg-brandBlue text-white shadow-lg flex items-center justify-center text-xl font-bold hover:bg-brandBlueHover transition-all soft-glow`}
                         >
                             ↑
                         </button>
+                    )}
+
+                    {/* Floating / Docked Order Basket Tray */}
+                    {orderBasket.length > 0 && (
+                        <>
+                            {basketOpen && (
+                                <div className="fixed bottom-20 right-4 left-4 sm:left-auto sm:right-6 sm:w-[430px] max-h-[72dvh] z-40 bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-panel-in">
+                                    <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-bgWarm">
+                                        <div>
+                                            <h3 className="text-sm font-extrabold text-textCharcoal">🧾 Order Basket ({orderBasket.length})</h3>
+                                            <p className="text-[11px] text-textMuted font-medium">คำนวณขวดยาอัตโนมัติตามน้ำหนักและระยะเวลา</p>
+                                        </div>
+                                        <div className="flex items-center gap-1.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => { setOrderBasket([]); setBasketOpen(false); }}
+                                                className="press px-2.5 py-1 rounded-lg text-[11px] font-bold text-redFlag bg-redBg hover:bg-red-100"
+                                            >
+                                                ล้างตะกร้า
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setBasketOpen(false)}
+                                                className="press w-7 h-7 rounded-full bg-slate-100 text-textMuted text-xs font-bold hover:bg-slate-200"
+                                                aria-label="ปิดตะกร้า"
+                                            >
+                                                ✕
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div className="p-3 space-y-2.5 overflow-y-auto flex-1">
+                                        {orderBasket.map(item => {
+                                            const drug = MASTER_DRUGS.find(d => d.id === item.drugId);
+                                            if (!drug) return null;
+                                            const res = calculateDose(drug, weightKg, ageMonths, isG6PD, hasRenal, selectedConcs[drug.id], selectedDoseOptions[drug.id]);
+                                            const est = estimateDispensing(res, item.durationDays);
+                                            const unitLabel = getUnitLabel(res.selectedConc);
+
+                                            return (
+                                                <div key={drug.id} className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <div className="min-w-0">
+                                                            <p className="text-xs font-extrabold text-textCharcoal truncate">{drug.genericNameEn}</p>
+                                                            <p className="text-[11px] font-bold text-brandBlue">
+                                                                {formatRange(res.calculatedMl, res.calculatedMlMax)} {unitLabel}
+                                                                {res.calculatedMg > 0 && ` (${formatRange(res.calculatedMg, res.calculatedMgMax)} ${drug.doseUnitLabel || 'mg'})`}
+                                                                <span className="text-textMuted font-medium"> · {res.selectedConc.label.split(' (')[0]}</span>
+                                                            </p>
+                                                        </div>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleToggleOrder(drug)}
+                                                            className="press w-6 h-6 shrink-0 rounded-full bg-white border border-slate-200 text-textMuted text-[11px] font-bold hover:text-redFlag"
+                                                            aria-label={`ลบ ${drug.genericNameEn}`}
+                                                        >
+                                                            ✕
+                                                        </button>
+                                                    </div>
+
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <div className="flex items-center gap-1">
+                                                            {[1, 3, 5, 7, 10].map(d => (
+                                                                <button
+                                                                    key={d}
+                                                                    type="button"
+                                                                    onClick={() => handleOrderDurationChange(drug.id, d)}
+                                                                    className={`press px-2 py-0.5 rounded-lg text-[10px] font-bold transition-colors ${
+                                                                        item.durationDays === d
+                                                                            ? 'bg-brandBlue text-white'
+                                                                            : 'bg-white text-textMuted border border-slate-200 hover:border-brandBlue/40'
+                                                                    }`}
+                                                                >
+                                                                    {d === 1 ? '1 วัน' : `${d} วัน`}
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                        <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 rounded-lg">
+                                                            📦 {est.label}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+
+                                    <div className="p-3 border-t border-slate-100 bg-white">
+                                        <button
+                                            type="button"
+                                            onClick={handleCopyAllToEMR}
+                                            className="press w-full py-2.5 rounded-2xl bg-brandBlue hover:bg-brandBlueHover text-white text-xs font-extrabold shadow-sm transition-colors"
+                                        >
+                                            📋 Copy All to EMR ({orderBasket.length} รายการ)
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            <button
+                                type="button"
+                                onClick={() => setBasketOpen(!basketOpen)}
+                                className="press fixed bottom-5 right-5 z-40 px-4 py-3 rounded-full bg-textCharcoal hover:bg-brandBlue text-white text-xs font-extrabold shadow-xl flex items-center gap-2 transition-colors"
+                            >
+                                <span>🧾 Order Basket</span>
+                                <span className="px-2 py-0.5 rounded-full bg-brandBlue text-white text-[11px] font-black">
+                                    {orderBasket.length}
+                                </span>
+                            </button>
+                        </>
                     )}
 
                     {}
@@ -3048,7 +3307,7 @@
             );
         }
 
-        function DrugResultCard({ result, index = 0, isPinned, isCompact = false, onTogglePin, onConcChange, onDoseOptionChange, onOpenDetail, onCopyToast }) {
+        function DrugResultCard({ result, index = 0, isPinned, isInOrder = false, isCompact = false, onTogglePin, onConcChange, onDoseOptionChange, onToggleOrder, onOpenDetail, onCopyToast }) {
             const { drug, calculatedMg, calculatedMgMax, calculatedMl, calculatedMlMax, selectedConc,
                     selectedDoseOption, effectiveMaxSingleDoseMg, effectiveFrequencyText,
                     isMaxCapReached, hasRedFlag, hasAmberWarning, alertMessages, bandDesc, noDose } = result;
@@ -3321,23 +3580,39 @@
                     )}
 
                     {/* Card Footer Hint — mt-auto keeps it aligned across cards in a grid row */}
-                    <div className="mt-1.5 lg:mt-auto pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2 text-[10px] text-slate-500 font-medium">
+                    <div className="mt-1.5 lg:mt-auto pt-1.5 border-t border-slate-100 flex items-center justify-between gap-1.5 text-[10px] text-slate-500 font-medium">
                         <span className="truncate">💡 {drug.clinicalNote}</span>
-                        <button
-                            onClick={handleCopyToEMR}
-                            disabled={noDose}
-                            aria-label="Copy to EMR"
-                            title="Copy to EMR"
-                            className={`press shrink-0 rounded-md p-1 border border-transparent transition-colors duration-200 text-xs leading-none ${
-                                noDose
-                                    ? 'text-gray-300 cursor-not-allowed'
-                                    : justCopied
-                                        ? 'text-green-500 border-green-200'
-                                        : 'text-gray-400 hover:text-blue-600 hover:border-blue-200'
-                            }`}
-                        >
-                            {justCopied ? '✅' : '📋'}
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                            <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); if (!hasRedFlag && !noDose && onToggleOrder) onToggleOrder(); }}
+                                disabled={hasRedFlag || noDose}
+                                className={`press shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold transition-colors ${
+                                    hasRedFlag || noDose
+                                        ? 'bg-slate-100 text-slate-300 cursor-not-allowed'
+                                        : isInOrder
+                                            ? 'bg-emerald-50 text-safeMint border border-emerald-200'
+                                            : 'bg-blue-50 text-brandBlue hover:bg-blue-100 border border-blue-200/70'
+                                }`}
+                            >
+                                {isInOrder ? '✓ In Order' : '+ Order'}
+                            </button>
+                            <button
+                                onClick={handleCopyToEMR}
+                                disabled={noDose}
+                                aria-label="Copy to EMR"
+                                title="Copy to EMR"
+                                className={`press shrink-0 rounded-md p-1 border border-transparent transition-colors duration-200 text-xs leading-none ${
+                                    noDose
+                                        ? 'text-gray-300 cursor-not-allowed'
+                                        : justCopied
+                                            ? 'text-green-500 border-green-200'
+                                            : 'text-gray-400 hover:text-blue-600 hover:border-blue-200'
+                                }`}
+                            >
+                                {justCopied ? '✅' : '📋'}
+                            </button>
+                        </div>
                     </div>
                 </div>
 
