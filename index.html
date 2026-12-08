@@ -2697,27 +2697,6 @@
                 setSelectedDoseOptions(prev => ({ ...prev, [drugId]: optionId }));
             };
 
-            const handleNextPatient = () => {
-                setIsG6PD(false);
-                setHasRenal(false);
-                setSearchQuery('');
-                setActiveBundleId(null);
-                setSelectedConcs({});
-                setSelectedDoseOptions({});
-                setOrderBasket([]);
-                setBasketOpen(false);
-                setShowCaregiverSheet(false);
-                setPatientName('');
-                setThermalItems(null);
-                showToast('พร้อมรับผู้ป่วยรายถัดไป');
-                requestAnimationFrame(() => {
-                    if (weightInputRef.current) {
-                        weightInputRef.current.focus();
-                        weightInputRef.current.select();
-                    }
-                });
-            };
-
             const handleToggleOrder = (drug) => {
                 setOrderBasket(prev => {
                     const exists = prev.some(item => item.drugId === drug.id);
@@ -2967,10 +2946,6 @@
                             >
                                 🧾 Fact Check
                             </button>
-                            <div className="flex items-center gap-2 bg-emerald-50 text-safeMint border border-emerald-200/60 px-3 py-1.5 rounded-full text-xs font-semibold">
-                                <span className="w-2 h-2 rounded-full bg-safeMint animate-pulse"></span>
-                                100% Offline Ready
-                            </div>
                         </div>
                     </header>
 
@@ -2989,23 +2964,13 @@
                                 : 'grid grid-cols-1 md:grid-cols-12 gap-5 items-center'
                         }>
 
-                            {/* Auto-derived Pediatric Stage Badge + Next Patient Reset */}
-                            <div className={`${viewport.useSplitPane ? '' : 'md:col-span-12'} flex items-center justify-between gap-2`}>
-                                <div className={`flex-1 min-w-0 flex items-center gap-2 px-3 py-2 rounded-2xl border transition-colors duration-300 ${patientStage.badgeClass}`}>
-                                    <span className="text-base leading-none shrink-0" aria-hidden="true">{patientStage.icon}</span>
-                                    <div className="min-w-0 flex-1 flex flex-wrap items-baseline justify-between gap-x-2">
-                                        <span className="text-xs font-bold truncate">{patientStage.label}</span>
-                                        <span className="text-[11px] font-medium opacity-80 shrink-0">{patientStage.sublabel}</span>
-                                    </div>
+                            {/* Auto-derived Pediatric Stage Badge */}
+                            <div className={`${viewport.useSplitPane ? '' : 'md:col-span-12'} flex items-center gap-2 px-3 py-2 rounded-2xl border transition-colors duration-300 ${patientStage.badgeClass}`}>
+                                <span className="text-base leading-none shrink-0" aria-hidden="true">{patientStage.icon}</span>
+                                <div className="min-w-0 flex-1 flex flex-wrap items-baseline justify-between gap-x-2">
+                                    <span className="text-xs font-bold truncate">{patientStage.label}</span>
+                                    <span className="text-[11px] font-medium opacity-80 shrink-0">{patientStage.sublabel}</span>
                                 </div>
-                                <button
-                                    type="button"
-                                    onClick={handleNextPatient}
-                                    title="ล้างค่าเคสก่อนหน้า"
-                                    className="press shrink-0 px-2.5 py-2 rounded-2xl bg-slate-100 hover:bg-blue-50 text-textCharcoal hover:text-brandBlue border border-slate-200 text-xs font-bold transition-colors whitespace-nowrap"
-                                >
-                                    🔄 Next Patient
-                                </button>
                             </div>
 
                             {/* Weight Input — number entry + piecewise non-linear range slider */}
