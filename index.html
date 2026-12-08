@@ -76,6 +76,7 @@
                         textMuted: '#788296',
                         catOpd: '#00B8D9',
                         catAnti: '#8E44AD',
+                        catAntiviral: '#6366F1',
                         catEr: '#FF5252',
                         catAsthma: '#0288D1',
                         catGi: '#00897B',
@@ -243,6 +244,10 @@
                     maxSingleDoseMg: 500,
                     maxDailyDoseMg: 2000,
                 },
+                doseOptions: [
+                    { id: 'std', label: '10 mg/kg (ทั่วไป)', stdMgKgDose: 10 },
+                    { id: 'high', label: '15 mg/kg (ไข้สูง/ปวดมาก)', stdMgKgDose: 15 },
+                ],
                 concentrations: [
                     { id: 'c1', label: '120 mg / 5 mL (Standard Syrup)', mg: 120, ml: 5, isDefault: true },
                     { id: 'c2', label: '250 mg / 5 mL (Forte Syrup)', mg: 250, ml: 5, isDefault: false },
@@ -269,6 +274,10 @@
                     maxSingleDoseMg: 400,
                     maxDailyDoseMg: 1200,
                 },
+                doseOptions: [
+                    { id: 'std', label: '10 mg/kg (ไข้สูง/อักเสบ)', stdMgKgDose: 10 },
+                    { id: 'low', label: '5 mg/kg (ไข้ต่ำ/ปวดน้อย)', stdMgKgDose: 5 },
+                ],
                 concentrations: [
                     { id: 'i1', label: '100 mg / 5 mL (Pediatric Syrup)', mg: 100, ml: 5, isDefault: true },
                 ],
@@ -319,6 +328,10 @@
                     maxSingleDoseMg: 500,
                     maxDailyDoseMg: 1500,
                 },
+                doseOptions: [
+                    { id: 'std', label: 'Standard (45 mg/kg/day — TID)', stdMgKgDose: 15, frequencyText: 'TID (ทุก 8 ชั่วโมง หลังอาหาร)', dosesPerDay: 3, maxSingleDoseMg: 500, maxDailyDoseMg: 1500 },
+                    { id: 'high_aom', label: 'High-Dose AOM (90 mg/kg/day — BID)', stdMgKgDose: 45, frequencyText: 'BID (ทุก 12 ชั่วโมง หลังอาหาร)', dosesPerDay: 2, maxSingleDoseMg: 1000, maxDailyDoseMg: 2000 },
+                ],
                 concentrations: [
                     { id: 'a1', label: '125 mg / 5 mL (Dry Syrup)', mg: 125, ml: 5, isDefault: true },
                     { id: 'a2', label: '250 mg / 5 mL (Forte Dry Syrup)', mg: 250, ml: 5, isDefault: false },
@@ -423,6 +436,10 @@
                     maxSingleDoseMg: 30,
                     maxDailyDoseMg: 60,
                 },
+                doseOptions: [
+                    { id: 'std', label: '1 mg/kg/day', stdMgKgDose: 1, maxSingleDoseMg: 30, maxDailyDoseMg: 60 },
+                    { id: 'asthma', label: '2 mg/kg/day (Acute Asthma)', stdMgKgDose: 2, maxSingleDoseMg: 60, maxDailyDoseMg: 60 },
+                ],
                 concentrations: [
                     { id: 'p1', label: '5 mg / 5 mL (Syrup)', mg: 5, ml: 5, isDefault: true },
                 ],
@@ -1323,6 +1340,344 @@
                     ],
                 },
                 clinicalNote: '⚠️ Initial 10-15 mg/kg/day แบ่ง 1-3 ครั้ง (ค่าที่แสดงคิดที่ 12 mg/kg/day แบ่ง 2 ครั้ง) → Maintenance 30-60 mg/kg/day ต้องปรับขนาดโดยแพทย์เฉพาะทางเท่านั้น'
+            },
+            {
+                id: 'oseltamivir',
+                genericNameEn: 'Oseltamivir',
+                genericNameTh: 'โอเซลทามิเวียร์ (ยาต้านไวรัสไข้หวัดใหญ่)',
+                category: 'Antivirals',
+                doseRule: {
+                    doseType: 'weightBand',
+                    frequencyText: 'BID (วันละ 2 ครั้ง นาน 5 วัน)',
+                    dosesPerDay: 2,
+                    infantFallback: {
+                        maxAgeMonths: 12,
+                        mgKgDose: 3,
+                        desc: '< 1 ปี : 3 mg/kg/dose'
+                    },
+                    weightBands: [
+                        { minKg: 0, maxKg: 15.01, mgDose: 30, desc: '≤ 15 kg : 30 mg ต่อครั้ง' },
+                        { minKg: 15.01, maxKg: 23.01, mgDose: 45, desc: '> 15 – 23 kg : 45 mg ต่อครั้ง' },
+                        { minKg: 23.01, maxKg: 40.01, mgDose: 60, desc: '> 23 – 40 kg : 60 mg ต่อครั้ง' },
+                        { minKg: 40.01, maxKg: 999, mgDose: 75, desc: '> 40 kg : 75 mg ต่อครั้ง' },
+                    ]
+                },
+                concentrations: [
+                    { id: 'osel_susp', label: '6 mg / 1 mL (Oral Suspension 30 mg/5 mL)', mg: 6, ml: 1, bottleVolumeMl: 60, isDefault: true },
+                    { id: 'osel_30', label: '30 mg / เม็ด (Capsule)', mg: 30, ml: 1, isDefault: false },
+                    { id: 'osel_45', label: '45 mg / เม็ด (Capsule)', mg: 45, ml: 1, isDefault: false },
+                    { id: 'osel_75', label: '75 mg / เม็ด (Capsule)', mg: 75, ml: 1, isDefault: false },
+                ],
+                safetyRule: {
+                    minAgeMonths: 0,
+                    g6pdSafe: true,
+                    renalSafe: false,
+                    contraindicationMessages: ['ผู้ป่วยไตบกพร่อง (CrCl < 60 mL/min) ต้องปรับลดขนาดยาตามการทำงานของไต'],
+                },
+                clinicalNote: 'เริ่มยาเร็วที่สุดภายใน 48 ชม. หลังมีอาการไข้หวัดใหญ่ — ทานพร้อมอาหารช่วยลดอาการคลื่นไส้อาเจียน'
+            },
+            {
+                id: 'acyclovir',
+                genericNameEn: 'Acyclovir',
+                genericNameTh: 'อะไซโคลเวียร์ (ยาต้านไวรัสอีสุกอีใส/เริม)',
+                category: 'Antivirals',
+                doseRule: {
+                    stdMgKgDose: 20,
+                    minMgKgDose: 15,
+                    maxMgKgDose: 20,
+                    frequencyText: 'QID (วันละ 4 ครั้ง นาน 5 วัน)',
+                    dosesPerDay: 4,
+                    maxSingleDoseMg: 800,
+                    maxDailyDoseMg: 3200,
+                },
+                doseOptions: [
+                    { id: 'varicella', label: 'Varicella (20 mg/kg QID)', stdMgKgDose: 20, frequencyText: 'QID (วันละ 4 ครั้ง นาน 5 วัน)', dosesPerDay: 4, maxSingleDoseMg: 800, maxDailyDoseMg: 3200 },
+                    { id: 'hsv', label: 'HSV (15 mg/kg TID)', stdMgKgDose: 15, frequencyText: 'TID (วันละ 3 ครั้ง)', dosesPerDay: 3, maxSingleDoseMg: 400, maxDailyDoseMg: 1200 },
+                ],
+                concentrations: [
+                    { id: 'acy_susp', label: '200 mg / 5 mL (Suspension)', mg: 200, ml: 5, bottleVolumeMl: 60, isDefault: true },
+                    { id: 'acy_200', label: '200 mg / เม็ด (Tablet)', mg: 200, ml: 1, isDefault: false },
+                    { id: 'acy_400', label: '400 mg / เม็ด (Tablet)', mg: 400, ml: 1, isDefault: false },
+                ],
+                safetyRule: {
+                    minAgeMonths: 1,
+                    g6pdSafe: true,
+                    renalSafe: false,
+                    contraindicationMessages: ['ผู้ป่วยไตบกพร่องต้องปรับลดขนาดยาและเพิ่มระยะห่างการให้ ดื่มน้ำให้เพียงพอ'],
+                },
+                clinicalNote: 'ควรเริ่มภายใน 24 ชม. หลังผื่นขึ้นในอีสุกอีใส (Varicella) เพื่อลดความรุนแรงและระยะเวลาของโรค'
+            },
+            {
+                id: 'cetirizine',
+                genericNameEn: 'Cetirizine',
+                genericNameTh: 'เซทิริซีน (ยาแก้แพ้รุ่นใหม่ ง่วงน้อย)',
+                category: 'OPD Common',
+                doseRule: {
+                    doseType: 'ageBand',
+                    frequencyText: 'OD (วันละ 1 ครั้ง ก่อนนอนหรือเวลาเดิม)',
+                    dosesPerDay: 1,
+                    ageBands: [
+                        { minAgeMonths: 6, maxAgeMonths: 24, mgMin: 2.5, mgMax: 2.5, desc: '6–23 เดือน : 2.5 mg (2.5 mL) วันละ 1 ครั้ง' },
+                        { minAgeMonths: 24, maxAgeMonths: 72, mgMin: 2.5, mgMax: 5, desc: '2–5 ปี : 2.5–5 mg (2.5–5 mL) วันละ 1 ครั้ง' },
+                        { minAgeMonths: 72, maxAgeMonths: 241, mgMin: 5, mgMax: 10, desc: '≥ 6 ปี : 5–10 mg (5–10 mL) วันละ 1 ครั้ง' },
+                    ]
+                },
+                concentrations: [
+                    { id: 'cet_syr', label: '5 mg / 5 mL (Syrup, 1 mg/mL)', mg: 5, ml: 5, bottleVolumeMl: 60, isDefault: true },
+                    { id: 'cet_tab', label: '10 mg / เม็ด (Tablet)', mg: 10, ml: 1, isDefault: false },
+                ],
+                safetyRule: {
+                    minAgeMonths: 6,
+                    g6pdSafe: true,
+                    renalSafe: false,
+                    contraindicationMessages: ['ผู้ป่วยไตบกพร่องต้องปรับลดขนาดยาตามค่า CrCl'],
+                },
+                clinicalNote: '2nd-generation antihistamine ง่วงน้อยกว่า CPM — ใช้ได้ตั้งแต่ 6 เดือนขึ้นไป'
+            },
+            {
+                id: 'loratadine',
+                genericNameEn: 'Loratadine',
+                genericNameTh: 'ลอราทาดีน (ยาแก้แพ้ไม่ง่วง)',
+                category: 'OPD Common',
+                doseRule: {
+                    doseType: 'ageBand',
+                    frequencyText: 'OD (วันละ 1 ครั้ง)',
+                    dosesPerDay: 1,
+                    ageBands: [
+                        { minAgeMonths: 24, maxAgeMonths: 72, mgMin: 5, mgMax: 5, desc: '2–5 ปี : 5 mg (5 mL) วันละ 1 ครั้ง' },
+                        { minAgeMonths: 72, maxAgeMonths: 241, mgMin: 10, mgMax: 10, desc: '≥ 6 ปี : 10 mg (10 mL / 1 เม็ด) วันละ 1 ครั้ง' },
+                    ]
+                },
+                concentrations: [
+                    { id: 'lor_syr', label: '5 mg / 5 mL (Syrup)', mg: 5, ml: 5, bottleVolumeMl: 60, isDefault: true },
+                    { id: 'lor_tab', label: '10 mg / เม็ด (Tablet)', mg: 10, ml: 1, isDefault: false },
+                ],
+                safetyRule: {
+                    minAgeMonths: 24,
+                    g6pdSafe: true,
+                    renalSafe: true,
+                    contraindicationMessages: ['ไม่แนะนำในเด็กอายุต่ำกว่า 2 ปี'],
+                },
+                clinicalNote: 'Non-sedating antihistamine ออกฤทธิ์นาน 24 ชม. เหมาะสำหรับเด็ก ≥ 2 ปี'
+            },
+            {
+                id: 'ondansetron',
+                genericNameEn: 'Ondansetron',
+                genericNameTh: 'ออนแดนซีตรอน (ยาแก้อาเจียนใน AGE)',
+                category: 'OPD Common',
+                doseRule: {
+                    stdMgKgDose: 0.15,
+                    minMgKgDose: 0.15,
+                    maxMgKgDose: 0.15,
+                    frequencyText: 'Single dose / q 8 hr PRN อาเจียน',
+                    dosesPerDay: 3,
+                    maxSingleDoseMg: 4,
+                    maxDailyDoseMg: 12,
+                },
+                concentrations: [
+                    { id: 'ond_syr', label: '4 mg / 5 mL (Syrup)', mg: 4, ml: 5, bottleVolumeMl: 50, isDefault: true },
+                    { id: 'ond_tab', label: '4 mg / เม็ด (ODT/Tablet)', mg: 4, ml: 1, isDefault: false },
+                ],
+                safetyRule: {
+                    minAgeMonths: 6,
+                    g6pdSafe: true,
+                    renalSafe: true,
+                    contraindicationMessages: ['ระวัง QT prolongation โดยเฉพาะเมื่อใช้ร่วมกับยาที่ยืดช่วง QT หรือมีภาวะเกลือแร่ผิดปกติ'],
+                },
+                clinicalNote: 'ขนาดมาตรฐาน 0.15 mg/kg/dose (ทั่วไป max 4 mg/dose; เด็ก > 30 kg อาจใช้ได้ถึง 8 mg ตามแนวทางสถาบัน)'
+            },
+            {
+                id: 'dexamethasone_croup',
+                genericNameEn: 'Dexamethasone (Croup)',
+                genericNameTh: 'เดกซาเมทาโซน (ยาสเตียรอยด์สำหรับ Croup)',
+                category: 'Asthma / Respiratory',
+                doseRule: {
+                    stdMgKgDose: 0.6,
+                    minMgKgDose: 0.15,
+                    maxMgKgDose: 0.6,
+                    frequencyText: 'Single dose STAT (PO/IM)',
+                    dosesPerDay: 1,
+                    maxSingleDoseMg: 10,
+                    maxDailyDoseMg: 10,
+                },
+                doseOptions: [
+                    { id: 'mod_severe', label: 'Moderate–Severe Croup (0.6 mg/kg)', stdMgKgDose: 0.6, maxSingleDoseMg: 10, maxDailyDoseMg: 10 },
+                    { id: 'mild', label: 'Mild Croup (0.15 mg/kg)', stdMgKgDose: 0.15, maxSingleDoseMg: 10, maxDailyDoseMg: 10 },
+                ],
+                concentrations: [
+                    { id: 'dex_elx', label: '0.5 mg / 5 mL (Elixir)', mg: 0.5, ml: 5, bottleVolumeMl: 60, isDefault: true },
+                    { id: 'dex_inj', label: '4 mg / 1 mL (Injection IV/IM)', mg: 4, ml: 1, isDefault: false },
+                    { id: 'dex_tab', label: '0.5 mg / เม็ด (Tablet)', mg: 0.5, ml: 1, isDefault: false },
+                ],
+                safetyRule: {
+                    minAgeMonths: 1,
+                    g6pdSafe: true,
+                    renalSafe: true,
+                    contraindicationMessages: ['ระวังในผู้ป่วยติดเชื้อไวรัสหรือเชื้อราแบบ systemic ที่ยังไม่ได้รับการรักษา'],
+                },
+                clinicalNote: 'Single-dose STAT ลดอาการบวมของกล่องเสียงใน Croup ได้นาน 48–72 ชม. (Max 10 mg)'
+            },
+            {
+                id: 'cefixime',
+                genericNameEn: 'Cefixime',
+                genericNameTh: 'เซฟิกซีม (ยาฆ่าเชื้อ 3rd-gen Cephalosporin)',
+                category: 'Antibiotics',
+                doseRule: {
+                    stdMgKgDose: 8,
+                    minMgKgDose: 8,
+                    maxMgKgDose: 8,
+                    frequencyText: 'OD (วันละ 1 ครั้ง หรือแบ่ง BID 4 mg/kg)',
+                    dosesPerDay: 1,
+                    maxSingleDoseMg: 400,
+                    maxDailyDoseMg: 400,
+                },
+                concentrations: [
+                    { id: 'cef_syr', label: '100 mg / 5 mL (Dry Syrup)', mg: 100, ml: 5, bottleVolumeMl: 30, isDefault: true },
+                    { id: 'cef_cap', label: '100 mg / เม็ด (Capsule)', mg: 100, ml: 1, isDefault: false },
+                ],
+                safetyRule: {
+                    minAgeMonths: 6,
+                    g6pdSafe: true,
+                    renalSafe: false,
+                    contraindicationMessages: ['ผู้ป่วยไตบกพร่อง (CrCl < 60 mL/min) ต้องปรับลดขนาดยา', 'ห้ามใช้ในผู้ที่แพ้ยากลุ่ม Cephalosporins'],
+                },
+                clinicalNote: 'ใช้สำหรับ UTI, Enteric fever หรือ AOM ที่ดื้อต่อ Amoxicillin — ขนาด 8 mg/kg/day OD หรือแบ่ง BID'
+            },
+            {
+                id: 'clarithromycin',
+                genericNameEn: 'Clarithromycin',
+                genericNameTh: 'คลาริโธรมัยซิน (ยาฆ่าเชื้อกลุ่ม Macrolide)',
+                category: 'Antibiotics',
+                doseRule: {
+                    stdMgKgDose: 7.5,
+                    minMgKgDose: 7.5,
+                    maxMgKgDose: 7.5,
+                    frequencyText: 'BID (วันละ 2 ครั้ง ทุก 12 ชม.)',
+                    dosesPerDay: 2,
+                    maxSingleDoseMg: 500,
+                    maxDailyDoseMg: 1000,
+                },
+                concentrations: [
+                    { id: 'cla_125', label: '125 mg / 5 mL (Suspension)', mg: 125, ml: 5, bottleVolumeMl: 60, isDefault: true },
+                    { id: 'cla_250', label: '250 mg / 5 mL (Forte Suspension)', mg: 250, ml: 5, bottleVolumeMl: 60, isDefault: false },
+                ],
+                safetyRule: {
+                    minAgeMonths: 6,
+                    g6pdSafe: true,
+                    renalSafe: false,
+                    contraindicationMessages: [
+                        'ระวังปฏิกิริยาระหว่างยา (CYP3A4 inhibitor) และความเสี่ยง QT prolongation',
+                        'ผู้ป่วยไตบกพร่อง (CrCl < 30 mL/min) ต้องลดขนาดยาลงครึ่งหนึ่ง'
+                    ],
+                },
+                clinicalNote: 'ยาน้ำหลังผสมห้ามแช่ตู้เย็น (เก็บที่อุณหภูมิห้องได้ 14 วัน) — ทานพร้อมหรือหลังอาหารเพื่อลดปวดท้อง'
+            },
+            {
+                id: 'albendazole',
+                genericNameEn: 'Albendazole',
+                genericNameTh: 'อัลเบนดาโซล (ยาถ่ายพยาธิ)',
+                category: 'GI / Digestive',
+                doseRule: {
+                    doseType: 'ageBand',
+                    frequencyText: 'Single dose (ครั้งเดียว; พยาธิบางชนิดให้นาน 3–5 วัน)',
+                    dosesPerDay: 1,
+                    ageBands: [
+                        { minAgeMonths: 12, maxAgeMonths: 24, mgMin: 200, mgMax: 200, desc: '12–23 เดือน : 200 mg (5 mL) ครั้งเดียว' },
+                        { minAgeMonths: 24, maxAgeMonths: 241, mgMin: 400, mgMax: 400, desc: '≥ 2 ปี : 400 mg (10 mL) ครั้งเดียว' },
+                    ]
+                },
+                concentrations: [
+                    { id: 'alb_syr', label: '200 mg / 5 mL (Suspension)', mg: 200, ml: 5, bottleVolumeMl: 10, isDefault: true },
+                    { id: 'alb_tab', label: '200 mg / เม็ด (Chewable Tablet)', mg: 200, ml: 1, isDefault: false },
+                ],
+                safetyRule: {
+                    minAgeMonths: 12,
+                    g6pdSafe: true,
+                    renalSafe: true,
+                    contraindicationMessages: ['ห้ามใช้ในเด็กอายุต่ำกว่า 1 ปี และหญิงตั้งครรภ์'],
+                },
+                clinicalNote: 'พยาธิเส้นด้าย/ปากขอ/ไส้เดือนให้ครั้งเดียว (อาจซ้ำใน 2 สัปดาห์สำหรับพยาธิเส้นด้าย); Strongyloides/Giardia ให้นาน 3–5 วัน'
+            },
+            {
+                id: 'zinc_diarrhea',
+                genericNameEn: 'Zinc (Elemental Zinc)',
+                genericNameTh: 'ซิงก์ (ธาตุสังกะสีเสริมในเด็กท้องเสีย)',
+                category: 'GI / Digestive',
+                doseUnitLabel: 'mg Zn',
+                doseRule: {
+                    doseType: 'ageBand',
+                    frequencyText: 'OD (วันละ 1 ครั้ง นาน 10–14 วัน)',
+                    dosesPerDay: 1,
+                    ageBands: [
+                        { minAgeMonths: 0, maxAgeMonths: 6, mgMin: 10, mgMax: 10, desc: '< 6 เดือน : 10 mg Zn (2.5 mL) วันละ 1 ครั้ง' },
+                        { minAgeMonths: 6, maxAgeMonths: 241, mgMin: 20, mgMax: 20, desc: '≥ 6 เดือน : 20 mg Zn (5 mL) วันละ 1 ครั้ง' },
+                    ]
+                },
+                concentrations: [
+                    { id: 'zn_syr', label: '20 mg Zn / 5 mL (Syrup)', mg: 20, ml: 5, bottleVolumeMl: 60, isDefault: true },
+                    { id: 'zn_tab', label: '20 mg Zn / เม็ด (Dispersible Tablet)', mg: 20, ml: 1, isDefault: false },
+                ],
+                safetyRule: {
+                    minAgeMonths: 0,
+                    g6pdSafe: true,
+                    renalSafe: true,
+                    contraindicationMessages: [],
+                },
+                clinicalNote: 'WHO แนะนำให้เสริม Elemental Zinc นาน 10–14 วันในเด็กท้องเสียเฉียบพลันเพื่อลดความรุนแรงและป้องกันการเกิดซ้ำ'
+            },
+            {
+                id: 'lactulose',
+                genericNameEn: 'Lactulose',
+                genericNameTh: 'แลคทูโลส (ยาระบายสำหรับเด็กท้องผูก)',
+                category: 'GI / Digestive',
+                doseUnitLabel: 'g',
+                doseRule: {
+                    stdMgKgDose: 0.67,
+                    minMgKgDose: 0.67,
+                    maxMgKgDose: 1.34,
+                    frequencyText: 'OD - BID (วันละ 1–2 ครั้ง ปรับตามลักษณะอุจจาระ)',
+                    dosesPerDay: 1,
+                    maxSingleDoseMg: 20,
+                    maxDailyDoseMg: 40,
+                },
+                concentrations: [
+                    { id: 'lac_syr', label: '0.67 g / 1 mL (Syrup 10 g / 15 mL)', mg: 0.67, ml: 1, bottleVolumeMl: 100, isDefault: true },
+                ],
+                safetyRule: {
+                    minAgeMonths: 1,
+                    g6pdSafe: true,
+                    renalSafe: true,
+                    contraindicationMessages: ['ห้ามใช้ในผู้ป่วยภาวะ Galactosemia หรือลำไส้อุดตัน'],
+                },
+                clinicalNote: 'คิดที่ 1 mL/kg/dose (0.67 g/kg/dose, max 30 mL = 20 g/dose) — ปรับขนาดยาให้ถ่ายอุจจาระนิ่มวันละ 1–2 ครั้ง'
+            },
+            {
+                id: 'montelukast',
+                genericNameEn: 'Montelukast',
+                genericNameTh: 'มอนเทลูคาสต์ (ยาคุมอาการหอบหืด/ภูมิแพ้)',
+                category: 'Asthma / Respiratory',
+                doseRule: {
+                    doseType: 'ageBand',
+                    frequencyText: 'OD hs (วันละ 1 ครั้ง ก่อนนอน)',
+                    dosesPerDay: 1,
+                    ageBands: [
+                        { minAgeMonths: 12, maxAgeMonths: 72, mgMin: 4, mgMax: 4, preferredConcId: 'mon_4', desc: '1–5 ปี : 4 mg ก่อนนอน' },
+                        { minAgeMonths: 72, maxAgeMonths: 180, mgMin: 5, mgMax: 5, preferredConcId: 'mon_5', desc: '6–14 ปี : 5 mg ก่อนนอน' },
+                        { minAgeMonths: 180, maxAgeMonths: 241, mgMin: 10, mgMax: 10, preferredConcId: 'mon_10', desc: '≥ 15 ปี : 10 mg ก่อนนอน' },
+                    ]
+                },
+                concentrations: [
+                    { id: 'mon_4', label: '4 mg / ซอง (Granules / Chewable)', mg: 4, ml: 1, isDefault: true },
+                    { id: 'mon_5', label: '5 mg / เม็ด (Chewable Tablet)', mg: 5, ml: 1, isDefault: false },
+                    { id: 'mon_10', label: '10 mg / เม็ด (Tablet)', mg: 10, ml: 1, isDefault: false },
+                ],
+                safetyRule: {
+                    minAgeMonths: 12,
+                    g6pdSafe: true,
+                    renalSafe: true,
+                    contraindicationMessages: ['FDA Boxed Warning: เฝ้าระวังอาการทางจิตประสาท (ฝันร้าย พฤติกรรมเปลี่ยน ซึมเศร้า) หลังเริ่มยา'],
+                },
+                clinicalNote: 'Leukotriene receptor antagonist ใช้คุมอาการระยะยาว ไม่ใช่ยาฉุกเฉินแก้อาการหอบเฉียบพลัน'
             }
         ];
 
@@ -1626,6 +1981,7 @@
         function getCategoryAccent(cat) {
             switch (cat) {
                 case 'Antibiotics': return 'bg-catAnti';
+                case 'Antivirals': return 'bg-catAntiviral';
                 case 'ER / Resuscitation': return 'bg-catEr';
                 case 'Asthma / Respiratory': return 'bg-catAsthma';
                 case 'GI / Digestive': return 'bg-catGi';
@@ -1734,14 +2090,33 @@
             );
         }
 
-        function calculateDose(drug, weightKg, ageMonths, isG6PD, hasRenal, overrideConcId) {
+        function calculateDose(drug, weightKg, ageMonths, isG6PD, hasRenal, overrideConcId, overrideDoseOptionId) {
             const alerts = [];
             let hasRedFlag = false;
             let hasAmberWarning = false;
 
-            const selectedConc = drug.concentrations.find(c => c.id === overrideConcId) ||
-                                 drug.concentrations.find(c => c.isDefault) ||
-                                 drug.concentrations[0];
+            let selectedConc = drug.concentrations.find(c => c.id === overrideConcId) ||
+                               drug.concentrations.find(c => c.isDefault) ||
+                               drug.concentrations[0];
+
+            const doseOptions = drug.doseOptions || null;
+            const selectedDoseOption = doseOptions
+                ? (doseOptions.find(o => o.id === overrideDoseOptionId) || doseOptions[0])
+                : null;
+
+            const effectiveStdMgKg = selectedDoseOption && selectedDoseOption.stdMgKgDose !== undefined
+                ? selectedDoseOption.stdMgKgDose
+                : drug.doseRule.stdMgKgDose;
+            const effectiveMaxSingleDoseMg = selectedDoseOption && selectedDoseOption.maxSingleDoseMg !== undefined
+                ? selectedDoseOption.maxSingleDoseMg
+                : drug.doseRule.maxSingleDoseMg;
+            const effectiveMaxDailyDoseMg = selectedDoseOption && selectedDoseOption.maxDailyDoseMg !== undefined
+                ? selectedDoseOption.maxDailyDoseMg
+                : drug.doseRule.maxDailyDoseMg;
+            const effectiveFrequencyText = (selectedDoseOption && selectedDoseOption.frequencyText) || drug.doseRule.frequencyText;
+            const effectiveDosesPerDay = (selectedDoseOption && selectedDoseOption.dosesPerDay !== undefined)
+                ? selectedDoseOption.dosesPerDay
+                : drug.doseRule.dosesPerDay;
 
             const base = {
                 drug,
@@ -1750,11 +2125,18 @@
                 calculatedMl: 0,
                 calculatedMlMax: null,
                 selectedConc,
+                selectedDoseOption,
+                effectiveStdMgKg,
+                effectiveMaxSingleDoseMg,
+                effectiveMaxDailyDoseMg,
+                effectiveFrequencyText,
+                effectiveDosesPerDay,
                 isMaxCapReached: false,
                 hasRedFlag: false,
                 hasAmberWarning: false,
                 alertMessages: [],
                 bandDesc: null,
+                weightBandInfo: null,
                 noDose: false,
             };
 
@@ -1789,7 +2171,7 @@
                 alerts.push('CAUTION: ผู้ป่วยไตบกพร่อง ต้องปรับลด Dose ตามแนวทางการรักษา');
             }
 
-            // 4a. Age-band dosing — reference gives a volume per age range, not a mg/kg rule
+            // 4a. Age-band dosing — reference gives a volume or fixed mg per age range
             if (drug.doseRule.doseType === 'ageBand') {
                 if (ageMonths === null || ageMonths === undefined || isNaN(ageMonths)) {
                     hasAmberWarning = true;
@@ -1807,8 +2189,16 @@
                     return { ...base, hasRedFlag, hasAmberWarning, alertMessages: alerts, noDose: true };
                 }
 
+                if (!overrideConcId && band.preferredConcId) {
+                    const preferred = drug.concentrations.find(c => c.id === band.preferredConcId);
+                    if (preferred) selectedConc = preferred;
+                }
+
                 let mlMin, mlMax;
-                if (band.mlMin !== undefined) {
+                if (band.mgMin !== undefined) {
+                    mlMin = (band.mgMin / selectedConc.mg) * selectedConc.ml;
+                    mlMax = ((band.mgMax ?? band.mgMin) / selectedConc.mg) * selectedConc.ml;
+                } else if (band.mlMin !== undefined) {
                     mlMin = band.mlMin;
                     mlMax = band.mlMax;
                 } else if (band.mlKgMin !== undefined) {
@@ -1825,6 +2215,7 @@
 
                 return {
                     ...base,
+                    selectedConc,
                     calculatedMl: parseFloat(mlMin.toFixed(2)),
                     calculatedMlMax: parseFloat(mlMax.toFixed(2)),
                     calculatedMg: toMg(mlMin),
@@ -1836,15 +2227,69 @@
                 };
             }
 
-            // 4b. Standard mg/kg Dose Calculation
-            const rawMg = weightKg * drug.doseRule.stdMgKgDose;
+            // 4b. Weight-band dosing (with optional infant < 12 mo mg/kg fallback)
+            if (drug.doseRule.doseType === 'weightBand') {
+                const fb = drug.doseRule.infantFallback;
+                let finalMg = 0;
+                let bandDesc = null;
+                let isMaxCapReached = false;
+                let isInfantFallback = false;
+                let rawMg = null;
+
+                if (fb && (ageMonths === null || ageMonths === undefined || isNaN(ageMonths))) {
+                    hasAmberWarning = true;
+                    alerts.push('หากอายุต่ำกว่า 1 ปี ต้องคำนวณตามน้ำหนัก — โปรดระบุอายุผู้ป่วย');
+                }
+
+                if (fb && ageMonths !== null && ageMonths !== undefined && !isNaN(ageMonths) && ageMonths < fb.maxAgeMonths) {
+                    isInfantFallback = true;
+                    rawMg = weightKg * fb.mgKgDose;
+                    const cap = effectiveMaxSingleDoseMg || (drug.doseRule.weightBands[0] ? drug.doseRule.weightBands[0].mgDose : Infinity);
+                    if (rawMg >= cap) {
+                        finalMg = cap;
+                        isMaxCapReached = true;
+                        alerts.push(`จำกัด Dose สูงสุดที่ ${cap} ${drug.doseUnitLabel || 'mg'}`);
+                    } else {
+                        finalMg = rawMg;
+                    }
+                    bandDesc = fb.desc;
+                } else {
+                    const band = drug.doseRule.weightBands.find(
+                        b => weightKg >= b.minKg && weightKg < b.maxKg
+                    );
+                    if (!band) {
+                        hasAmberWarning = true;
+                        alerts.push('น้ำหนักผู้ป่วยอยู่นอกช่วงที่กำหนด — โปรดตรวจสอบจากแหล่งอ้างอิงอื่น');
+                        return { ...base, hasRedFlag, hasAmberWarning, alertMessages: alerts, noDose: true };
+                    }
+                    finalMg = band.mgDose;
+                    bandDesc = band.desc;
+                }
+
+                const rawMl = (finalMg / selectedConc.mg) * selectedConc.ml;
+
+                return {
+                    ...base,
+                    calculatedMg: parseFloat(finalMg.toFixed(1)),
+                    calculatedMl: parseFloat(rawMl.toFixed(1)),
+                    bandDesc,
+                    isMaxCapReached,
+                    weightBandInfo: { isInfantFallback, rawMg, infantFallback: fb },
+                    hasRedFlag,
+                    hasAmberWarning,
+                    alertMessages: alerts,
+                };
+            }
+
+            // 4c. Standard mg/kg Dose Calculation
+            const rawMg = weightKg * effectiveStdMgKg;
             let isMaxCapReached = false;
             let finalMg = rawMg;
 
-            if (rawMg >= drug.doseRule.maxSingleDoseMg) {
-                finalMg = drug.doseRule.maxSingleDoseMg;
+            if (effectiveMaxSingleDoseMg && rawMg >= effectiveMaxSingleDoseMg) {
+                finalMg = effectiveMaxSingleDoseMg;
                 isMaxCapReached = true;
-                alerts.push(`จำกัด Dose สูงสุดที่ ${drug.doseRule.maxSingleDoseMg} ${drug.doseUnitLabel || 'mg'} (Adult Max Cap)`);
+                alerts.push(`จำกัด Dose สูงสุดที่ ${effectiveMaxSingleDoseMg} ${drug.doseUnitLabel || 'mg'} (Adult Max Cap)`);
             }
 
             // 5. Volume Calculation (mL)
@@ -1944,6 +2389,8 @@
 
             // Selected Concentrations state override (drugId -> concId)
             const [selectedConcs, setSelectedConcs] = React.useState({});
+            // Selected Indication Dose Option override (drugId -> optionId)
+            const [selectedDoseOptions, setSelectedDoseOptions] = React.useState({});
 
             // Detail Modal State
             const [modalResult, setModalResult] = React.useState(null);
@@ -1983,11 +2430,16 @@
                 setSelectedConcs(prev => ({ ...prev, [drugId]: concId }));
             };
 
+            const handleDoseOptionChange = (drugId, optionId) => {
+                setSelectedDoseOptions(prev => ({ ...prev, [drugId]: optionId }));
+            };
+
             const handleNextPatient = () => {
                 setIsG6PD(false);
                 setHasRenal(false);
                 setSearchQuery('');
                 setSelectedConcs({});
+                setSelectedDoseOptions({});
                 showToast('พร้อมรับผู้ป่วยรายถัดไป');
                 requestAnimationFrame(() => {
                     if (weightInputRef.current) {
@@ -2062,7 +2514,7 @@
             // Grouped Drugs Calculation — every category renders as its own section;
             // search filters within each group, and empty groups (including their
             // sticky headers) are dropped entirely rather than shown blank.
-            const categories = ['OPD Common', 'Antibiotics', 'ER / Resuscitation', 'Asthma / Respiratory', 'GI / Digestive', 'Vitamins / Supplements', 'Neuro / Seizure', 'Favorites'];
+            const categories = ['OPD Common', 'Antibiotics', 'Antivirals', 'ER / Resuscitation', 'Asthma / Respiratory', 'GI / Digestive', 'Vitamins / Supplements', 'Neuro / Seizure', 'Favorites'];
 
             const groupedDrugs = categories
                 .map(cat => {
@@ -2505,7 +2957,8 @@
                                     <div className={cardGridClass}>
                                         {drugs.map((drug, idx) => {
                                             const overrideConcId = selectedConcs[drug.id];
-                                            const result = calculateDose(drug, weightKg, ageMonths, isG6PD, hasRenal, overrideConcId);
+                                            const overrideDoseOptionId = selectedDoseOptions[drug.id];
+                                            const result = calculateDose(drug, weightKg, ageMonths, isG6PD, hasRenal, overrideConcId, overrideDoseOptionId);
                                             const isPinned = pinnedDrugIds.includes(drug.id);
 
                                             return (
@@ -2517,6 +2970,7 @@
                                                     isCompact={isCompactView}
                                                     onTogglePin={(e) => handleTogglePin(e, drug.id)}
                                                     onConcChange={(concId) => handleConcChange(drug.id, concId)}
+                                                    onDoseOptionChange={(optId) => handleDoseOptionChange(drug.id, optId)}
                                                     onOpenDetail={() => setModalResult(result)}
                                                     onCopyToast={showToast}
                                                 />
@@ -2594,8 +3048,9 @@
             );
         }
 
-        function DrugResultCard({ result, index = 0, isPinned, isCompact = false, onTogglePin, onConcChange, onOpenDetail, onCopyToast }) {
+        function DrugResultCard({ result, index = 0, isPinned, isCompact = false, onTogglePin, onConcChange, onDoseOptionChange, onOpenDetail, onCopyToast }) {
             const { drug, calculatedMg, calculatedMgMax, calculatedMl, calculatedMlMax, selectedConc,
+                    selectedDoseOption, effectiveMaxSingleDoseMg, effectiveFrequencyText,
                     isMaxCapReached, hasRedFlag, hasAmberWarning, alertMessages, bandDesc, noDose } = result;
 
             const [infoOpen, setInfoOpen] = React.useState(false);
@@ -2617,7 +3072,7 @@
 
             // Safety Progress Bar — dose vs. the drug's max single-dose ceiling
             // (only meaningful for straight mg/kg dosing; age-band drugs have no ceiling)
-            const maxSingleDoseMg = drug.doseRule.maxSingleDoseMg;
+            const maxSingleDoseMg = effectiveMaxSingleDoseMg;
             const hasMaxLimit = drug.doseRule.doseType !== 'ageBand' && typeof maxSingleDoseMg === 'number' && !noDose && calculatedMg > 0;
             const dosePct = hasMaxLimit ? Math.min(100, Math.round((calculatedMg / maxSingleDoseMg) * 100)) : 0;
             let doseBarColorClass = 'bg-green-400';
@@ -2748,6 +3203,25 @@
                             {}
                             {/* Dose Calculation Output Area */}
                             <div className="flex flex-col items-stretch gap-1.5 my-1.5 pt-1.5 border-t border-slate-200/50">
+                                {/* Indication Dose Switcher */}
+                                {drug.doseOptions && drug.doseOptions.length > 1 && (
+                                    <div className="flex flex-wrap gap-1 mb-0.5" onClick={(e) => e.stopPropagation()}>
+                                        {drug.doseOptions.map(opt => (
+                                            <button
+                                                key={opt.id}
+                                                type="button"
+                                                onClick={(e) => { e.stopPropagation(); if (onDoseOptionChange) onDoseOptionChange(opt.id); }}
+                                                className={`press px-2 py-0.5 rounded-lg text-[10px] font-bold transition-colors ${
+                                                    selectedDoseOption && selectedDoseOption.id === opt.id
+                                                        ? 'bg-brandBlue text-white shadow-sm'
+                                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                                }`}
+                                            >
+                                                {opt.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
                                 <div
                                     className="animate-reveal-up"
                                     style={{ animationDelay: `${stagger + 90}ms` }}
@@ -2792,7 +3266,7 @@
                                     )}
 
                                     <p className="text-[11px] font-bold text-textCharcoal mt-0.5 leading-tight">
-                                        🗓️ {drug.doseRule.frequencyText}
+                                        🗓️ {effectiveFrequencyText}
                                     </p>
                                     {bandDesc && (
                                         <p className="text-[10px] font-semibold text-brandBlue mt-0.5 leading-tight">
@@ -3129,6 +3603,7 @@
 
         function ClinicalDetailModal({ result, weightKg, ageMonths, onClose }) {
             const { drug, calculatedMg, calculatedMgMax, calculatedMl, calculatedMlMax, selectedConc,
+                    selectedDoseOption, effectiveStdMgKg, effectiveMaxSingleDoseMg, weightBandInfo,
                     isMaxCapReached, hasRedFlag, alertMessages, bandDesc, noDose } = result;
             const unitLabel = getUnitLabel(selectedConc);
             const doseUnit = drug.doseUnitLabel || 'mg';
@@ -3193,14 +3668,48 @@
                                             </p>
                                         )}
                                     </div>
-                                ) : (
+                                ) : drug.doseRule.doseType === 'weightBand' ? (
                                     <div className="text-xs space-y-1.5 font-medium text-textCharcoal">
+                                        <p>• เกณฑ์ขนาดยา: <span className="font-bold">{weightBandInfo && weightBandInfo.isInfantFallback ? 'ทารก < 1 ปี: คำนวณตามน้ำหนัก (mg/kg)' : 'กำหนดตามช่วงน้ำหนัก (Weight-band dosing)'}</span></p>
                                         <p>• น้ำหนักผู้ป่วย: <span className="font-bold">{weightKg} kg</span></p>
-                                        <p>• ขนาดกำหนดมาตรฐาน: <span className="font-bold">{drug.doseRule.stdMgKgDose} {doseUnit}/kg/dose</span></p>
-                                        <p>• Raw Calculated: {weightKg} × {drug.doseRule.stdMgKgDose} = <span className="font-bold">{(weightKg * drug.doseRule.stdMgKgDose).toFixed(1)} {doseUnit}</span></p>
+                                        <p>• อายุผู้ป่วย: <span className="font-bold">{ageMonths ?? 'ไม่ระบุ'} เดือน</span></p>
+                                        {bandDesc && (
+                                            <p>• ช่วง/สูตรที่ตรงกับผู้ป่วย: <span className="font-bold">{bandDesc}</span></p>
+                                        )}
+                                        {weightBandInfo && weightBandInfo.isInfantFallback && weightBandInfo.rawMg !== null && (
+                                            <p>• Raw Calculated: {weightKg} × {weightBandInfo.infantFallback.mgKgDose} = <span className="font-bold">{weightBandInfo.rawMg.toFixed(1)} {doseUnit}</span></p>
+                                        )}
                                         {isMaxCapReached && (
                                             <p className="text-amber-600 font-bold">
-                                                • ⚠️ Capped at Max Single Dose: {drug.doseRule.maxSingleDoseMg} {doseUnit}
+                                                • ⚠️ Capped at Max Single Dose: {calculatedMg} {doseUnit}
+                                            </p>
+                                        )}
+                                        <p>• ความเข้มข้นที่เลือก: <span className="font-bold">{selectedConc.label}</span></p>
+                                        {noDose ? (
+                                            <p className="pt-1 text-amber-700 font-bold text-sm">
+                                                ➔ ไม่สามารถคำนวณขนาดยาได้ — โปรดตรวจสอบจากแหล่งอ้างอิงอื่น
+                                            </p>
+                                        ) : (
+                                            <p className="pt-1 text-brandBlue font-bold text-sm">
+                                                ➔ ขนาดยาต่อครั้ง:{' '}
+                                                <span className="animate-dose-pulse inline-block origin-left text-base">
+                                                    {calculatedMl} {unitLabel}
+                                                </span>
+                                                {' '}({calculatedMg} {doseUnit})
+                                            </p>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <div className="text-xs space-y-1.5 font-medium text-textCharcoal">
+                                        {selectedDoseOption && (
+                                            <p>• ข้อบ่งชี้ที่เลือก: <span className="font-bold text-brandBlue">{selectedDoseOption.label}</span></p>
+                                        )}
+                                        <p>• น้ำหนักผู้ป่วย: <span className="font-bold">{weightKg} kg</span></p>
+                                        <p>• ขนาดกำหนดมาตรฐาน: <span className="font-bold">{effectiveStdMgKg} {doseUnit}/kg/dose</span></p>
+                                        <p>• Raw Calculated: {weightKg} × {effectiveStdMgKg} = <span className="font-bold">{(weightKg * effectiveStdMgKg).toFixed(1)} {doseUnit}</span></p>
+                                        {isMaxCapReached && (
+                                            <p className="text-amber-600 font-bold">
+                                                • ⚠️ Capped at Max Single Dose: {effectiveMaxSingleDoseMg} {doseUnit}
                                             </p>
                                         )}
                                         <p>• ความเข้มข้นที่เลือก: <span className="font-bold">{selectedConc.label}</span></p>

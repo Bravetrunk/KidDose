@@ -16,7 +16,7 @@ KidDose is a bilingual Thai/English pediatric dosage and safety calculator desig
 - Includes a Fact Check page with separate physician/prescriber and user/caregiver verification checklists linked to current WHO, FDA, and CDC guidance.
 - Includes a responsive PWA shell with an installable manifest and service worker.
 
-The current embedded catalog contains 43 medicine records across OPD Common, Antibiotics, ER / Resuscitation, Asthma / Respiratory, GI / Digestive, Vitamins / Supplements, and Neuro / Seizure categories. The catalog is maintained in `MASTER_DRUGS` inside `index.html` and must be clinically reviewed before production use.
+The current embedded catalog contains 55 medicine records across OPD Common, Antibiotics, Antivirals, ER / Resuscitation, Asthma / Respiratory, GI / Digestive, Vitamins / Supplements, and Neuro / Seizure categories. The catalog is maintained in `MASTER_DRUGS` inside `index.html` and must be clinically reviewed before production use.
 
 ## Run locally
 
