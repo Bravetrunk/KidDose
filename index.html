@@ -1861,7 +1861,43 @@
             };
         }
 
+        // Derives device & orientation profile so split-pane, sticky bar, and grid columns adapt
+        // to phones, tablets, and narrow side-by-side EMR windows rather than width alone.
+        function useViewportProfile() {
+            const getProfile = () => {
+                if (typeof window === 'undefined') {
+                    return { isLandscape: false, isShortLandscape: false, isTabletPortrait: false, useSplitPane: false };
+                }
+                const w = window.innerWidth;
+                const h = window.innerHeight;
+                const isLandscape = window.matchMedia('(orientation: landscape)').matches;
+                const isShortLandscape = isLandscape && h <= 540;
+                const isTabletPortrait = !isLandscape && w >= 768 && w < 1024;
+                const useSplitPane = w >= 1024 || (isLandscape && w >= 600);
+                return { isLandscape, isShortLandscape, isTabletPortrait, useSplitPane };
+            };
+
+            const [profile, setProfile] = React.useState(getProfile);
+
+            React.useEffect(() => {
+                const update = () => setProfile(getProfile());
+                const mql = window.matchMedia('(orientation: landscape)');
+                window.addEventListener('resize', update);
+                if (mql.addEventListener) mql.addEventListener('change', update);
+                else if (mql.addListener) mql.addListener(update);
+                return () => {
+                    window.removeEventListener('resize', update);
+                    if (mql.removeEventListener) mql.removeEventListener('change', update);
+                    else if (mql.removeListener) mql.removeListener(update);
+                };
+            }, []);
+
+            return profile;
+        }
+
         function KidDoseApp() {
+            const viewport = useViewportProfile();
+
             // Patient State
             const [weightKg, setWeightKg] = React.useState(12.5);
             const [ageMonths, setAgeMonths] = React.useState(18); // Default 1.5 yrs
@@ -1873,6 +1909,13 @@
                 : weightKg <= 40
                     ? 'ปรับขั้นละ 0.5 kg'
                     : 'ปรับขั้นละ 1 kg';
+
+            // Input & Landmark Refs for Keyboard Shortcuts & Sticky Patient Bar
+            const weightInputRef = React.useRef(null);
+            const ageInputRef = React.useRef(null);
+            const searchInputRef = React.useRef(null);
+            const patientCardRef = React.useRef(null);
+            const [showStickyPatientBar, setShowStickyPatientBar] = React.useState(false);
 
             // Search & Section-Nav State — the page is one continuous scroll grouped by
             // category, so "activeCategory" no longer filters; it just tracks which
@@ -1891,9 +1934,13 @@
                 try { localStorage.setItem('kiddose-view-density', viewDensity); } catch (e) {}
             }, [viewDensity]);
             const isCompactView = viewDensity === 'compact';
-            const cardGridClass = isCompactView
-                ? 'grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
-                : 'grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3';
+            const cardGridClass = viewport.isShortLandscape
+                ? (isCompactView ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5' : 'grid grid-cols-1 gap-3')
+                : viewport.isTabletPortrait
+                    ? (isCompactView ? 'grid grid-cols-3 gap-3' : 'grid grid-cols-2 gap-4')
+                    : (isCompactView
+                        ? 'grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
+                        : 'grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3');
 
             // Selected Concentrations state override (drugId -> concId)
             const [selectedConcs, setSelectedConcs] = React.useState({});
@@ -1935,6 +1982,74 @@
             const handleConcChange = (drugId, concId) => {
                 setSelectedConcs(prev => ({ ...prev, [drugId]: concId }));
             };
+
+            const handleNextPatient = () => {
+                setIsG6PD(false);
+                setHasRenal(false);
+                setSearchQuery('');
+                setSelectedConcs({});
+                showToast('พร้อมรับผู้ป่วยรายถัดไป');
+                requestAnimationFrame(() => {
+                    if (weightInputRef.current) {
+                        weightInputRef.current.focus();
+                        weightInputRef.current.select();
+                    }
+                });
+            };
+
+            // Global Keyboard-First Shortcuts (w: Weight, a: Age, /: Search, Escape: Clear Search)
+            React.useEffect(() => {
+                const onKeyDown = (e) => {
+                    if (e.metaKey || e.ctrlKey || e.altKey) return;
+                    const tag = document.activeElement && document.activeElement.tagName;
+                    const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+                    if (e.key === 'Escape') {
+                        if (!modalResult && !showFactCheck && searchQuery) {
+                            e.preventDefault();
+                            setSearchQuery('');
+                            if (searchInputRef.current) searchInputRef.current.blur();
+                        }
+                        return;
+                    }
+
+                    if (isTyping) return;
+
+                    if (e.key === 'w' || e.key === 'W') {
+                        e.preventDefault();
+                        if (weightInputRef.current) {
+                            weightInputRef.current.focus();
+                            weightInputRef.current.select();
+                        }
+                    } else if (e.key === 'a' || e.key === 'A') {
+                        e.preventDefault();
+                        if (ageInputRef.current) {
+                            ageInputRef.current.focus();
+                            ageInputRef.current.select();
+                        }
+                    } else if (e.key === '/') {
+                        e.preventDefault();
+                        if (searchInputRef.current) searchInputRef.current.focus();
+                    }
+                };
+
+                window.addEventListener('keydown', onKeyDown);
+                return () => window.removeEventListener('keydown', onKeyDown);
+            }, [modalResult, showFactCheck, searchQuery]);
+
+            // Sticky Compact Patient Bar observer for stacked (phone/tablet portrait) layouts
+            React.useEffect(() => {
+                if (viewport.useSplitPane || !patientCardRef.current) {
+                    setShowStickyPatientBar(false);
+                    return;
+                }
+                const el = patientCardRef.current;
+                const observer = new IntersectionObserver(([entry]) => {
+                    setShowStickyPatientBar(entry.boundingClientRect.top < 0 && !entry.isIntersecting);
+                }, { threshold: 0 });
+                observer.observe(el);
+                return () => observer.disconnect();
+            }, [viewport.useSplitPane]);
 
             const scrollToSection = (cat) => {
                 const el = sectionRefs.current[cat];
@@ -2005,29 +2120,80 @@
             }, [sectionKey]);
 
             return (
-                <div className="w-full max-w-4xl mx-auto px-4 py-6 md:py-10 pb-24 lg:max-w-none lg:px-6 lg:py-5 lg:pb-5 lg:h-screen lg:flex lg:gap-6 lg:overflow-hidden">
+                <div className={
+                    viewport.useSplitPane
+                        ? `w-full max-w-none h-[100dvh] flex overflow-hidden ${viewport.isShortLandscape ? 'px-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] py-2.5 gap-3' : 'px-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] lg:px-6 py-4 lg:py-5 gap-4 lg:gap-6'} pb-[calc(0.75rem+env(safe-area-inset-bottom))]`
+                        : 'w-full max-w-4xl mx-auto px-4 py-6 md:py-8 pb-[calc(6rem+env(safe-area-inset-bottom))]'
+                }>
 
-                    {}
-                    {/* Patient context sidebar — stays pinned on desktop so only the drug list scrolls */}
-                    <aside className="lg:w-[350px] xl:w-[390px] lg:shrink-0 lg:overflow-y-auto lg:pr-1">
+                    {/* Sticky Compact Patient Bar — Phone/Portrait only, shown when Patient Context Card scrolls out of view */}
+                    {!viewport.useSplitPane && showStickyPatientBar && (
+                        <div className="fixed top-0 inset-x-0 z-30 pt-[env(safe-area-inset-top)] bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
+                            <button
+                                type="button"
+                                onClick={() => patientCardRef.current && patientCardRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                                className="w-full max-w-4xl mx-auto px-4 py-2 flex items-center justify-between gap-2 text-left"
+                                aria-label="กลับไปแก้ไขข้อมูลผู้ป่วย"
+                            >
+                                <div className="flex items-center gap-2 min-w-0">
+                                    <span className="text-base leading-none shrink-0">{patientStage.icon}</span>
+                                    <span className="text-sm font-extrabold text-brandBlue shrink-0">{weightKg || 0} kg</span>
+                                    <span className="text-slate-300 shrink-0">•</span>
+                                    <span className="text-xs font-semibold text-textCharcoal truncate">
+                                        {ageMonths === null || ageMonths === undefined || isNaN(ageMonths)
+                                            ? 'ไม่ระบุอายุ'
+                                            : ageMonths >= 12
+                                                ? `${Math.floor(ageMonths / 12)} ปี${ageMonths % 12 ? ` ${ageMonths % 12} ด.` : ''}`
+                                                : `${ageMonths} ด.`}
+                                    </span>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                    {isG6PD && (
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-redBg text-redFlag border border-redFlag/40">
+                                            G6PD
+                                        </span>
+                                    )}
+                                    {hasRenal && (
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amberBg text-amber-800 border border-amberWarning/50">
+                                            Renal
+                                        </span>
+                                    )}
+                                    <span className="text-[11px] font-bold text-brandBlue">แก้ไข ↑</span>
+                                </div>
+                            </button>
+                        </div>
+                    )}
+
+                    {/* Patient context sidebar — stays pinned in split-pane modes so only the drug list scrolls */}
+                    <aside className={
+                        viewport.useSplitPane
+                            ? `${viewport.isShortLandscape ? 'w-[270px] sm:w-[300px]' : 'w-[330px] lg:w-[350px] xl:w-[390px]'} shrink-0 overflow-y-auto pr-1`
+                            : ''
+                    }>
 
                     {/* App Header */}
-                    <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 lg:flex-col lg:items-start lg:gap-2 lg:mb-4">
+                    <header className={
+                        viewport.useSplitPane
+                            ? `flex flex-col items-start ${viewport.isShortLandscape ? 'gap-1.5 mb-2.5' : 'gap-2 mb-4'}`
+                            : 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6'
+                    }>
                         <div>
                             <div className="flex items-center gap-2">
-                                <div className="w-10 h-10 rounded-2xl bg-brandBlue text-white flex items-center justify-center font-bold text-xl soft-glow">
+                                <div className={`${viewport.isShortLandscape ? 'w-8 h-8 text-base rounded-xl' : 'w-10 h-10 text-xl rounded-2xl'} bg-brandBlue text-white flex items-center justify-center font-bold soft-glow`}>
                                     💊
                                 </div>
-                                <h1 className="text-2xl sm:text-3xl font-extrabold text-textCharcoal tracking-tight">
-                                    KidDose <span className="text-brandBlue font-normal text-lg sm:text-xl">/ DoseDek</span>
+                                <h1 className={`${viewport.isShortLandscape ? 'text-xl' : 'text-2xl sm:text-3xl'} font-extrabold text-textCharcoal tracking-tight`}>
+                                    KidDose <span className={`text-brandBlue font-normal ${viewport.isShortLandscape ? 'text-sm' : 'text-lg sm:text-xl'}`}>/ DoseDek</span>
                                 </h1>
                             </div>
-                            <p className="text-textMuted text-xs sm:text-sm mt-1 font-medium lg:hidden">
-                                Pediatric Dosage & Safety Engine — คำนวณรวดเร็ว ตรวจสอบความปลอดภัยอัตโนมัติ
-                            </p>
+                            {!viewport.useSplitPane && (
+                                <p className="text-textMuted text-xs sm:text-sm mt-1 font-medium">
+                                    Pediatric Dosage & Safety Engine — คำนวณรวดเร็ว ตรวจสอบความปลอดภัยอัตโนมัติ
+                                </p>
+                            )}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto lg:self-start">
+                        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
                             <button
                                 type="button"
                                 onClick={() => setShowFactCheck(true)}
@@ -2043,28 +2209,49 @@
                         </div>
                     </header>
 
-                    {}
                     {/* Patient Context Input Card */}
-                    <section className="bg-cardSurface rounded-3xl p-5 sm:p-6 soft-float mb-6 border border-slate-100 lg:p-4 lg:mb-3">
-                        <div className="grid grid-cols-1 md:grid-cols-12 lg:grid-cols-1 gap-5 lg:gap-2 items-center">
+                    <section
+                        ref={patientCardRef}
+                        className={`bg-cardSurface rounded-3xl soft-float border border-slate-100 ${
+                            viewport.useSplitPane
+                                ? (viewport.isShortLandscape ? 'p-3 mb-2.5' : 'p-4 mb-3')
+                                : 'p-5 sm:p-6 mb-6'
+                        }`}
+                    >
+                        <div className={
+                            viewport.useSplitPane
+                                ? 'grid grid-cols-1 gap-2 items-center'
+                                : 'grid grid-cols-1 md:grid-cols-12 gap-5 items-center'
+                        }>
 
-                            {/* Auto-derived Pediatric Stage Badge */}
-                            <div className={`md:col-span-12 lg:col-span-1 flex items-center gap-2.5 px-3.5 py-2 rounded-2xl border transition-colors duration-300 ${patientStage.badgeClass}`}>
-                                <span className="text-lg leading-none shrink-0" aria-hidden="true">{patientStage.icon}</span>
-                                <div className="min-w-0 flex-1 flex flex-wrap items-baseline justify-between gap-x-2">
-                                    <span className="text-xs font-bold truncate">{patientStage.label}</span>
-                                    <span className="text-[11px] font-medium opacity-80 shrink-0">{patientStage.sublabel}</span>
+                            {/* Auto-derived Pediatric Stage Badge + Next Patient Reset */}
+                            <div className={`${viewport.useSplitPane ? '' : 'md:col-span-12'} flex items-center justify-between gap-2`}>
+                                <div className={`flex-1 min-w-0 flex items-center gap-2 px-3 py-2 rounded-2xl border transition-colors duration-300 ${patientStage.badgeClass}`}>
+                                    <span className="text-base leading-none shrink-0" aria-hidden="true">{patientStage.icon}</span>
+                                    <div className="min-w-0 flex-1 flex flex-wrap items-baseline justify-between gap-x-2">
+                                        <span className="text-xs font-bold truncate">{patientStage.label}</span>
+                                        <span className="text-[11px] font-medium opacity-80 shrink-0">{patientStage.sublabel}</span>
+                                    </div>
                                 </div>
+                                <button
+                                    type="button"
+                                    onClick={handleNextPatient}
+                                    title="ล้างค่าเคสก่อนหน้า"
+                                    className="press shrink-0 px-2.5 py-2 rounded-2xl bg-slate-100 hover:bg-blue-50 text-textCharcoal hover:text-brandBlue border border-slate-200 text-xs font-bold transition-colors whitespace-nowrap"
+                                >
+                                    🔄 Next Patient
+                                </button>
                             </div>
 
                             {/* Weight Input — number entry + piecewise non-linear range slider */}
-                            <div className="md:col-span-6 lg:col-span-1 lg:pb-4 lg:border-b lg:border-slate-200">
+                            <div className={viewport.useSplitPane ? 'pb-3 border-b border-slate-200' : 'md:col-span-6'}>
                                 <label className="block text-xs font-bold uppercase tracking-wider text-brandBlue mb-2">
                                     ⚖️ น้ำหนักผู้ป่วย (Patient Weight)
                                 </label>
                                 <div className="bg-blue-50/60 px-3.5 py-3 rounded-2xl border-2 border-brandBlue/30 focus-within:border-brandBlue transition-colors duration-300">
                                     <div className="flex items-baseline justify-between gap-2">
                                         <input
+                                            ref={weightInputRef}
                                             type="number"
                                             step="0.1"
                                             min="0.5"
@@ -2101,9 +2288,9 @@
                             </div>
 
                             {/* Secondary Controls: Age & Safety Toggles */}
-                            <div className="md:col-span-6 lg:col-span-1 space-y-4">
+                            <div className={viewport.useSplitPane ? 'space-y-3' : 'md:col-span-6 space-y-4'}>
                                 {/* Age Selector — number entry + piecewise non-linear range slider */}
-                                <div className="lg:pt-4 lg:pb-4 lg:border-b lg:border-slate-200">
+                                <div className={viewport.useSplitPane ? 'pt-2 pb-3 border-b border-slate-200' : ''}>
                                     <div className="flex items-center gap-2 mb-2">
                                         <span className="text-base">👶</span>
                                         <span className="text-xs font-bold uppercase tracking-wider text-textCharcoal">อายุ (Patient Age)</span>
@@ -2111,6 +2298,7 @@
                                     <div className="bg-slate-50 px-3.5 py-3 rounded-2xl border border-slate-200 focus-within:border-brandBlue transition-colors duration-300">
                                         <div className="flex items-baseline justify-between gap-2">
                                             <input
+                                                ref={ageInputRef}
                                                 type="number"
                                                 min="0"
                                                 max="240"
@@ -2197,8 +2385,12 @@
                     </section>
 
                     {}
-                    {/* Category Nav (ScrollSpy anchors) — horizontal scroller on mobile, vertical list on desktop */}
-                    <div className="flex gap-2 overflow-x-auto pb-2 mb-6 scrollbar-none lg:flex-col lg:gap-1.5 lg:overflow-x-visible lg:pb-0 lg:mb-3">
+                    {/* Category Nav (ScrollSpy anchors) — horizontal scroller in stacked mode, vertical list in split-pane */}
+                    <div className={
+                        viewport.useSplitPane
+                            ? 'flex flex-col gap-1.5 overflow-x-visible pb-0 mb-3'
+                            : 'flex gap-2 overflow-x-auto pb-2 mb-6 scrollbar-none'
+                    }>
                             {categories.map((cat) => {
                                 const isActive = activeSection === cat;
                                 const accentClass = getCategoryAccent(cat);
@@ -2207,7 +2399,9 @@
                                     <button
                                         key={cat}
                                         onClick={() => scrollToSection(cat)}
-                                        className={`press px-4 py-2.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors duration-200 lg:w-full lg:text-left lg:py-1.5 lg:px-3 ${
+                                        className={`press rounded-full text-xs font-bold whitespace-nowrap transition-colors duration-200 ${
+                                            viewport.useSplitPane ? 'w-full text-left py-1.5 px-3' : 'px-4 py-2.5'
+                                        } ${
                                             isActive
                                                 ? `${accentClass} text-white shadow-sm`
                                                 : 'bg-gray-50 text-gray-700 border border-gray-100 hover:bg-blue-50 hover:text-blue-600'
@@ -2220,21 +2414,23 @@
                             })}
                     </div>
 
-                    {/* Compact disclaimer for the desktop sidebar — full version sits in the mobile footer */}
-                    <p className="hidden lg:block text-[10px] leading-snug text-textMuted border-t border-slate-200/60 pt-2">
-                        ⚠️ เครื่องมือช่วยคำนวณสำหรับบุคลากรทางการแพทย์ผู้มีใบอนุญาต — ผู้สั่งยาต้องตรวจสอบขนาดยากับแนวทางของสถาบันก่อนสั่งจริงทุกครั้ง
-                    </p>
+                    {/* Compact disclaimer for split-pane sidebar — full version sits in the stacked footer */}
+                    {viewport.useSplitPane && (
+                        <p className="text-[10px] leading-snug text-textMuted border-t border-slate-200/60 pt-2">
+                            ⚠️ เครื่องมือช่วยคำนวณสำหรับบุคลากรทางการแพทย์ผู้มีใบอนุญาต — ผู้สั่งยาต้องตรวจสอบขนาดยากับแนวทางของสถาบันก่อนสั่งจริงทุกครั้ง
+                        </p>
+                    )}
 
                     </aside>
 
-                    {}
-                    {/* Results column — the only region that scrolls on desktop */}
-                    <div className="lg:flex-1 lg:min-h-0 lg:flex lg:flex-col">
+                    {/* Results column — the only region that scrolls in split-pane mode */}
+                    <div className={viewport.useSplitPane ? 'flex-1 min-h-0 flex flex-col' : ''}>
 
                         {/* Search Input + View Density toggle */}
-                        <div className="flex items-center gap-2 mb-4 lg:shrink-0">
+                        <div className={`flex items-center gap-2 ${viewport.isShortLandscape ? 'mb-2.5' : 'mb-4'} ${viewport.useSplitPane ? 'shrink-0' : ''}`}>
                             <div className="relative flex-1">
                                 <input
+                                    ref={searchInputRef}
                                     type="text"
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
@@ -2279,9 +2475,9 @@
                         </div>
 
                     {/* Scroll lives on this wrapper — a height-constrained grid would compress its own rows */}
-                    <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
+                    <div className={viewport.useSplitPane ? 'flex-1 min-h-0 overflow-y-auto pr-1' : ''}>
                     {/* Drug Cards List — grouped by category, one sticky header per section */}
-                    <main className="lg:pb-2">
+                    <main className={viewport.useSplitPane ? 'pb-2' : ''}>
                         {groupedDrugs.length === 0 ? (
                             <div className="bg-cardSurface rounded-3xl p-10 text-center text-textMuted border border-dashed border-slate-200">
                                 <p className="text-3xl mb-2">🔍</p>
@@ -2365,8 +2561,9 @@
                         <FactCheckPage onClose={() => setShowFactCheck(false)} />
                     )}
 
-                    {/* Legal Medical Disclaimer Footer (desktop shows the compact version in the sidebar) */}
-                    <footer className="mt-12 text-center text-xs text-textMuted space-y-2 border-t border-slate-200/60 pt-6 lg:hidden">
+                    {/* Legal Medical Disclaimer Footer (split-pane shows the compact version in the sidebar) */}
+                    {!viewport.useSplitPane && (
+                    <footer className="mt-12 text-center text-xs text-textMuted space-y-2 border-t border-slate-200/60 pt-6">
                         <p className="font-semibold text-slate-500">
                             ⚠️ Medical Disclaimer: เครื่องมือนี้ออกแบบมาเพื่อเป็นผู้ช่วยคํานวณสําหรับบุคลากรทางการแพทย์ผู้มีใบอนุญาตประกอบวิชาชีพ
                         </p>
@@ -2374,6 +2571,7 @@
                             ผู้สั่งยาต้องตรวจสอบขนาดยาและการรับรองกับแนวทางการรักษาของสถาบันก่อนสั่งจริงทุกครั้ง
                         </p>
                     </footer>
+                    )}
                 </div>
             );
         }
